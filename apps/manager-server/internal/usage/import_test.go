@@ -1755,7 +1755,7 @@ func TestNormalizeRawPrefersReportedEffectiveServiceTier(t *testing.T) {
 	if err != nil {
 		t.Fatalf("normalize raw: %v", err)
 	}
-	if event.RequestServiceTier != "auto" || event.EffectiveServiceTier != "priority" ||
+	if event.RequestServiceTier != "priority" || event.EffectiveServiceTier != "priority" ||
 		event.ResponseServiceTier != "default" || event.ServiceTier != "priority" {
 		t.Fatalf(
 			"service tiers = request:%q effective:%q response:%q billing:%q",
@@ -1782,11 +1782,11 @@ func TestNormalizeRawEmptyEffectiveServiceTierMeansStandardPriority(t *testing.T
 	if err != nil {
 		t.Fatalf("normalize raw: %v", err)
 	}
-	// CPA drops service_tier from the final outbound payload for standard
-	// priority calls, so a blank translated tier is authoritative for default,
-	// not a reason to reuse the client request tier.
-	if event.EffectiveServiceTier != "default" || event.ServiceTier != "default" {
-		t.Fatalf("effective/billing service tiers = %q/%q, want default/default", event.EffectiveServiceTier, event.ServiceTier)
+	// CPA v8.0.39+ reports "auto" when a checked Codex request omits
+	// service_tier; a whitespace-only effective_service_tier means no effective
+	// tier was reported and falls back to the client request tier.
+	if event.EffectiveServiceTier != "" || event.ServiceTier != "auto" {
+		t.Fatalf("effective/billing service tiers = %q/%q, want empty/auto", event.EffectiveServiceTier, event.ServiceTier)
 	}
 }
 
@@ -2308,4 +2308,3 @@ func TestArchiveDerivedFieldsAcceptsReadIncludedCreationSeparate(t *testing.T) {
 		t.Fatalf("validate mixed archive accounting: %v", err)
 	}
 }
-

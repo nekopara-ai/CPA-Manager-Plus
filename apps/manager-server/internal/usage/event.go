@@ -874,10 +874,16 @@ func NormalizeRaw(raw []byte) (Event, error) {
 	clientIP := readString(record, "client_ip", "clientIp")
 	xForwardedFor := readString(record, "x_forwarded_for", "xForwardedFor")
 	userAgent := readString(record, "user_agent", "userAgent")
-	requestServiceTier := readString(record, "request_service_tier", "requestServiceTier", "service_tier", "serviceTier")
-	effectiveServiceTierRaw, effectiveServiceTierPresent := readStringPresent(record, "effective_service_tier", "effectiveServiceTier")
-	effectiveServiceTier := NormalizeReportedEffectiveServiceTier(effectiveServiceTierRaw, effectiveServiceTierPresent)
-	responseServiceTier := readString(record, "response_service_tier", "responseServiceTier")
+	// CPA v8.0.39+ reports effective_service_tier: the tier actually sent
+	// upstream after protocol translation and payload rules. service_tier keeps
+	// the client's original value, which stays "auto" when a payload override
+	// injects priority, so the effective tier wins whenever CPA provides it.
+	effectiveServiceTier := firstTrimmedString(record, "effective_service_tier", "effectiveServiceTier")
+	requestServiceTier := effectiveServiceTier
+	if requestServiceTier == "" {
+		requestServiceTier = firstTrimmedString(record, "request_service_tier", "requestServiceTier", "service_tier", "serviceTier")
+	}
+	responseServiceTier := firstTrimmedString(record, "response_service_tier", "responseServiceTier")
 	authProviderSnapshot := readString(record, "auth_provider_snapshot", "authProviderSnapshot")
 	usageContext := CacheInputContext{
 		ExplicitMode:     cacheInputModeFromRecord(record),
@@ -1272,6 +1278,23 @@ func readString(record map[string]any, keys ...string) string {
 	}
 }
 
+func firstTrimmedString(record map[string]any, keys ...string) string {
+	for _, key := range keys {
+		raw, ok := record[key]
+		if !ok {
+			continue
+		}
+		value, ok := raw.(string)
+		if !ok {
+			continue
+		}
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
 // NormalizeRequestMetadata applies the storage limits and character policy for
 // downstream request metadata. Callers that construct Event values directly
 // must normalize again at their persistence boundary.
@@ -1353,12 +1376,22 @@ func first(record map[string]any, keys ...string) any {
 // present, so callers can distinguish a blank translated tier from a missing
 // field on older CPA payloads.
 func readStringPresent(record map[string]any, keys ...string) (string, bool) {
+	sawBlankString := false
 	for _, key := range keys {
-		if raw, ok := record[key]; ok {
-			return readString(record, key), raw != nil
+		raw, ok := record[key]
+		if !ok || raw == nil {
+			continue
 		}
+		text, isString := raw.(string)
+		if !isString {
+			continue
+		}
+		if trimmed := strings.TrimSpace(text); trimmed != "" {
+			return trimmed, true
+		}
+		sawBlankString = true
 	}
-	return "", false
+	return "", sawBlankString
 }
 
 func maxInt64(left, right int64) int64 {
