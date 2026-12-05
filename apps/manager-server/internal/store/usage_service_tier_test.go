@@ -38,12 +38,12 @@ func TestCodexFinalTierSurvivesStorageExportAndPricing(t *testing.T) {
 				t.Fatalf("stored events = %d, error = %v", len(events), err)
 			}
 			stored := events[0]
-			if stored.ServiceTier != tier || stored.RequestServiceTier != "priority" || stored.ResponseServiceTier != "default" {
+			if stored.ServiceTier != tier || stored.RequestServiceTier != tier || stored.ResponseServiceTier != "default" {
 				t.Fatalf("stored tiers = %q/%q/%q", stored.ServiceTier, stored.RequestServiceTier, stored.ResponseServiceTier)
 			}
 			payload := usage.BuildPayload(events)
 			detail := payload.APIs["POST /v1/responses"].Models["gpt-5.6-sol"].Details[0]
-			if detail.ServiceTier != tier || detail.RequestServiceTier != "priority" {
+			if detail.ServiceTier != tier || detail.RequestServiceTier != tier {
 				t.Fatalf("compatible payload tiers = %q/%q", detail.ServiceTier, detail.RequestServiceTier)
 			}
 			exported, err := json.Marshal(stored)
@@ -55,7 +55,7 @@ func TestCodexFinalTierSurvivesStorageExportAndPricing(t *testing.T) {
 				t.Fatalf("reimport: %v", err)
 			}
 			restored := imported.Events[0]
-			if restored.ServiceTier != tier || restored.EffectiveServiceTier != tier || restored.RequestServiceTier != "priority" {
+			if restored.ServiceTier != tier || restored.EffectiveServiceTier != tier || restored.RequestServiceTier != tier {
 				t.Fatalf("restored tiers = %q/%q/%q", restored.ServiceTier, restored.EffectiveServiceTier, restored.RequestServiceTier)
 			}
 			price := map[string]ModelPrice{"gpt-5.6-sol": {Prompt: 1, PromptConfigured: true,
