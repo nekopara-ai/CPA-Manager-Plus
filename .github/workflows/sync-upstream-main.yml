@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 20
     env:
       PATCH_BRANCH: codex/cpamp-effective-tier
-      UPSTREAM_REPOSITORY: seakee/CPA-Manager-Plus
+      UPSTREAM_REPOSITORY: cpamp-hq/cpamp
 
     steps:
       - name: Disable inherited upstream publishing workflows
@@ -89,7 +89,10 @@ jobs:
 
           # GITHUB_TOKEN can push source changes, but cannot introduce workflow
           # changes. Workflows are maintained separately in this fork.
-          git restore --source=HEAD --staged --worktree -- .github/workflows
+          # Restore the index first, including modify/delete conflicts where
+          # a workflow does not exist in this branch. Only the index is committed.
+          git restore --source=HEAD --staged -- .github/workflows
+          git restore --source=HEAD --worktree -- .github/workflows
 
           if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
             echo 'Source merge has conflicts:' >&2
@@ -102,7 +105,7 @@ jobs:
           git commit --no-edit
           BASH
 
-      - name: Sync main from upstream
+      - name: Sync main from upstream maint/1.14
         shell: bash
         run: |
           set -euo pipefail
@@ -111,12 +114,12 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
           git fetch --no-tags upstream \
-            '+refs/heads/main:refs/remotes/upstream/main'
+            '+refs/heads/maint/1.14:refs/remotes/upstream/maint/1.14'
 
-          if git merge-base --is-ancestor refs/remotes/upstream/main HEAD; then
-            echo 'main already contains upstream/main'
+          if git merge-base --is-ancestor refs/remotes/upstream/maint/1.14 HEAD; then
+            echo 'main already contains upstream/maint/1.14'
           else
-            bash "${RUNNER_TEMP}/merge-fork-source.sh" refs/remotes/upstream/main
+            bash "${RUNNER_TEMP}/merge-fork-source.sh" refs/remotes/upstream/maint/1.14
 
             git fetch --no-tags origin \
               '+refs/heads/main:refs/remotes/origin/main'
