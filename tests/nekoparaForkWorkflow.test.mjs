@@ -39,7 +39,7 @@ describe('Nekopara fork workflows', () => {
     expect(workflow).toContain('merge-fork-source.sh" refs/remotes/upstream/maint/1.14');
     expect(workflow).not.toContain('refs/heads/main:refs/remotes/upstream/');
     expect(workflow).toContain('git merge --no-ff --no-commit "${source_ref}"');
-    expect(workflow).toContain('git restore --source=HEAD --staged -- .github/workflows');
+    expect(workflow).toContain('git reset -q HEAD -- .github/workflows');
     expect(workflow).toContain('git diff --cached --exit-code HEAD -- .github/workflows');
     expect(workflow).toContain('git diff --name-only --diff-filter=U');
     expect(workflow).toContain("'+refs/heads/main:refs/remotes/origin/main'");

@@ -91,7 +91,7 @@ jobs:
           # changes. Workflows are maintained separately in this fork.
           # Restore the index first, including modify/delete conflicts where
           # a workflow does not exist in this branch. Only the index is committed.
-          git restore --source=HEAD --staged -- .github/workflows
+          git reset -q HEAD -- .github/workflows
           git restore --source=HEAD --worktree -- .github/workflows
 
           if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
