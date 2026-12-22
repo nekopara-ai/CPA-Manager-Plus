@@ -1,15 +1,18 @@
 # Nekopara fork maintenance
 
-This fork keeps CPA Manager Plus current with `seakee/CPA-Manager-Plus` while
+This fork keeps CPA Manager Plus current with `cpamp-hq/cpamp` while
 carrying the minimum compatibility changes required by the Nekopara CPA fork.
 
 ## Branches
 
-- `main` contains the fork automation and receives upstream `main` through an
+- `main` contains the fork automation and receives upstream `maint/1.14` through an
   ordinary Git merge. The workflow pushes only after a conflict-free merge.
 - `codex/cpamp-effective-tier` contains the compatibility patch. The sync
   workflow merges updated `main` into this branch without conflict overrides.
-- A merge conflict fails closed and requires a reviewed manual resolution.
+- Source conflicts require manual resolution. Each branch keeps its own workflow
+  files. Review changes to upstream workflow contracts in a separate PR.
+- Images use the highest published stable `v1.14.z` release included in the
+  tested branch. The build fails if the latest stable 1.14 tag is missing.
 
 After a successful merge, the sync workflow explicitly dispatches the patched
 image workflow for the exact new commit. This is required because a branch push
