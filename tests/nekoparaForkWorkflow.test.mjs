@@ -34,14 +34,19 @@ describe('Nekopara fork workflows', () => {
     const workflow = readWorkflow('sync-upstream-main.yml');
 
     expect(workflow).toContain("github.repository == 'nekopara-ai/CPA-Manager-Plus'");
-    expect(workflow).toContain('UPSTREAM_REPOSITORY: seakee/CPA-Manager-Plus');
-    expect(workflow).toContain("'+refs/heads/main:refs/remotes/upstream/main'");
-    expect(workflow).toContain('git merge --no-edit refs/remotes/upstream/main');
+    expect(workflow).toContain('UPSTREAM_REPOSITORY: cpamp-hq/cpamp');
+    expect(workflow).toContain("'+refs/heads/maint/1.14:refs/remotes/upstream/maint/1.14'");
+    expect(workflow).toContain('merge-fork-source.sh" refs/remotes/upstream/maint/1.14');
+    expect(workflow).not.toContain('refs/heads/main:refs/remotes/upstream/');
+    expect(workflow).toContain('git merge --no-ff --no-commit "${source_ref}"');
+    expect(workflow).toContain('git restore --source=HEAD --staged -- .github/workflows');
+    expect(workflow).toContain('git diff --cached --exit-code HEAD -- .github/workflows');
+    expect(workflow).toContain('git diff --name-only --diff-filter=U');
     expect(workflow).toContain("'+refs/heads/main:refs/remotes/origin/main'");
     expect(workflow).toContain('git merge-base --is-ancestor refs/remotes/origin/main HEAD');
     expect(workflow).toContain('git push origin HEAD:refs/heads/main');
     expect(workflow).toContain('PATCH_BRANCH: codex/cpamp-effective-tier');
-    expect(workflow).toContain('git merge --no-edit origin/main');
+    expect(workflow).toContain('merge-fork-source.sh" origin/main');
     expect(workflow).toContain('git merge --abort');
     expect(workflow).toContain('actions: write');
     expect(workflow).toContain('release.yml');
@@ -57,7 +62,7 @@ describe('Nekopara fork workflows', () => {
     expect(workflow).toContain('-f source_sha="${source_sha}"');
     expect(workflow).toContain('.status != "completed"');
     expect(workflow).toContain('.conclusion == "success"');
-    expect(workflow).toContain('failed runs');
+    expect(workflow).toContain('retry missing or failed builds');
     expect(workflow).not.toContain('git push --force');
     expect(workflow).not.toContain('/merge-upstream');
     expect(workflow).not.toContain('-X theirs');
@@ -67,6 +72,11 @@ describe('Nekopara fork workflows', () => {
   it('publishes only the tested patched source to the fork GHCR namespace', () => {
     const workflow = readWorkflow('patched-image.yml');
 
+    expect(workflow).toContain('UPSTREAM_REPOSITORY: cpamp-hq/cpamp');
+    expect(workflow).toContain('select(.draft == false and .prerelease == false)');
+    expect(workflow).toContain(String.raw`^v1\.14\.[0-9]+$`);
+    expect(workflow).toContain('sort -Vr');
+    expect(workflow).not.toContain('/releases/latest');
     expect(workflow).toContain('IMAGE_NAME: ghcr.io/nekopara-ai/cpa-manager-plus');
     expect(workflow).toContain('source=${source_sha} patch_head=${patch_head}');
     expect(workflow).toContain('Verify effective service tier patch is present');
