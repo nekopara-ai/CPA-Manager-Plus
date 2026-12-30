@@ -145,20 +145,70 @@ jobs:
         working-directory: apps/manager-server
         run: go test ./...
 
-      - name: Test Manager Server with the race detector
-        working-directory: apps/manager-server
-        run: go test -race -timeout 30m ./...
-
       - name: Build Manager Server
         working-directory: apps/manager-server
         run: go build -o "${RUNNER_TEMP}/cpa-manager-plus" ./cmd/cpa-manager-plus
+
+  race:
+    if: github.repository == 'nekopara-ai/CPA-Manager-Plus'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [manager-entry, upgrade, packages]
+        shard: [0, 1]
+    steps:
+      - name: Checkout patched source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || inputs.source_sha || (github.event_name == 'push' && github.sha) || 'codex/cpamp-v2-effective-tier' }}
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: apps/manager-server/go.mod
+          cache-dependency-path: apps/manager-server/go.sum
+
+      - name: Test Manager Server with the race detector
+        working-directory: apps/manager-server
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          if [[ "$SUITE" != packages ]]; then
+            package=./cmd/cpa-manager-plus
+            if [[ "$SUITE" == upgrade ]]; then package=./internal/service/upgrade; fi
+            go test -race -list '^(Test|Example|Fuzz)' "$package" > "$RUNNER_TEMP/entry-tests"
+            pattern=$(awk '/^(Test|Example|Fuzz)[^[:space:]]*$/ {
+              if ((index_in_suite++ % 2) == shard) print
+            }' shard="$SHARD" "$RUNNER_TEMP/entry-tests" | paste -sd '|')
+            test -n "$pattern"
+            go test -race -timeout 60m -run "^($pattern)$" "$package"
+          else
+            entry=$(go list ./cmd/cpa-manager-plus)
+            upgrade=$(go list ./internal/service/upgrade)
+            wizard=$(go list ./internal/http/controller/upgradewizard)
+            if [[ "$SHARD" == 0 ]]; then
+              go test -race -timeout 60m "$wizard"
+            fi
+            go list ./... > "$RUNNER_TEMP/packages"
+            mapfile -t packages < <(awk '$0 != entry && $0 != upgrade && $0 != wizard {
+              if ((index_in_suite++ % 2) == shard) print
+            }' entry="$entry" upgrade="$upgrade" wizard="$wizard" shard="$SHARD" "$RUNNER_TEMP/packages")
+            test "${#packages[@]}" -gt 0
+            go test -race -timeout 60m "${packages[@]}"
+          fi
 
   image:
     if: >-
       github.repository == 'nekopara-ai/CPA-Manager-Plus' &&
       github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/codex/cpamp-v2-effective-tier'
-    needs: test
+    needs: [test, race]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:
