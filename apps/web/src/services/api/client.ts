@@ -30,15 +30,19 @@ export type ScopedApiRequestConfig = AxiosRequestConfig & {
 
 export const createScopedApiRequestConfig = (
   scope: ApiClientRequestScope
-): ScopedApiRequestConfig => ({
-  baseURL: computeApiUrl(scope.apiBase),
-  headers: scope.managementKey
-    ? {
-        Authorization: `Bearer ${scope.managementKey}`,
-      }
-    : {},
-  cpampScopedRequest: true,
-});
+): ScopedApiRequestConfig => {
+  const baseURL = computeApiUrl(scope.apiBase);
+  return {
+    baseURL,
+    headers:
+      baseURL && scope.managementKey
+        ? {
+            Authorization: `Bearer ${scope.managementKey}`,
+          }
+        : {},
+    cpampScopedRequest: true,
+  };
+};
 
 class ApiClient {
   private instance: AxiosInstance;
@@ -61,7 +65,7 @@ class ApiClient {
    */
   setConfig(config: ApiClientConfig): void {
     this.apiBase = computeApiUrl(config.apiBase);
-    this.managementKey = config.managementKey;
+    this.managementKey = this.apiBase ? config.managementKey : '';
 
     if (config.timeout) {
       this.instance.defaults.timeout = config.timeout;
@@ -159,6 +163,9 @@ class ApiClient {
         // operation began. Regular requests continue to use the current global config.
         if (!scopedRequest) {
           config.baseURL = this.apiBase;
+        }
+        if (!String(config.baseURL ?? '').trim()) {
+          return Promise.reject(this.handleError(new Error('Invalid API base URL')));
         }
         if (config.url) {
           // Normalize deprecated Gemini endpoint to the current path.
@@ -269,6 +276,15 @@ class ApiClient {
     return fallback;
   }
 
+  private ensureRequestBase(config?: AxiosRequestConfig): void {
+    const scopedRequest =
+      (config as ScopedApiRequestConfig | undefined)?.cpampScopedRequest === true;
+    const effectiveBase = scopedRequest ? String(config?.baseURL ?? '').trim() : this.apiBase;
+    if (!effectiveBase) {
+      throw this.handleError(new Error('Invalid API base URL'));
+    }
+  }
+
   /**
    * GET 请求
    */
@@ -276,6 +292,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoApiRequest<T>('get', url, undefined, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.get<T>(url, config);
     return response.data;
   }
@@ -287,6 +304,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoApiRequest<T>('post', url, data, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.post<T>(url, data, config);
     return response.data;
   }
@@ -298,6 +316,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoApiRequest<T>('put', url, data, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.put<T>(url, data, config);
     return response.data;
   }
@@ -309,6 +328,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoApiRequest<T>('patch', url, data, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.patch<T>(url, data, config);
     return response.data;
   }
@@ -320,6 +340,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoApiRequest<T>('delete', url, undefined, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.delete<T>(url, config);
     return response.data;
   }
@@ -331,6 +352,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoRawRequest(url, config);
     }
+    this.ensureRequestBase(config);
     return this.instance.get(url, config);
   }
 
@@ -345,6 +367,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoFormRequest<T>(url, formData, config);
     }
+    this.ensureRequestBase(config);
     const response = await this.instance.post<T>(url, formData, {
       ...config,
       headers: {
@@ -362,6 +385,7 @@ class ApiClient {
     if (__DEMO_SITE__ && isDemoMode()) {
       return handleDemoRawRequest(config.url || '/', config);
     }
+    this.ensureRequestBase(config);
     return this.instance.request(config);
   }
 }
