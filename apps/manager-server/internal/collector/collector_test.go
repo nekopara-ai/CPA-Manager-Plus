@@ -6062,12 +6062,18 @@ func TestFinalHTTPPromoteDrainFailuresAbortPromotionAndStayInHTTP(t *testing.T) 
 		var onSubReady atomic.Bool
 		promoteAttempted := make(chan struct{}, 4)
 
+		db := newTestStore(t)
 		httpHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, "/v0/management/usage-queue") {
 				mu.Lock()
 				items := append([]string(nil), httpQueue...)
 				httpQueue = nil
 				mu.Unlock()
+				// Only OnSubscribe queues an item. Fail persistence after the
+				// promotion probe has passed its database readiness checks.
+				if len(items) > 0 {
+					_ = db.Close()
+				}
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = io.WriteString(w, `[`+strings.Join(items, ",")+`]`)
 				return
@@ -6087,7 +6093,6 @@ func TestFinalHTTPPromoteDrainFailuresAbortPromotionAndStayInHTTP(t *testing.T) 
 		})
 		srv.SetDropAfterAuth(true)
 
-		db := newTestStore(t)
 		manager := NewManager(testConfig(t, "auto"), db)
 		manager.SetSubscribeRetryDelays([]time.Duration{5 * time.Millisecond, 5 * time.Millisecond, 5 * time.Millisecond})
 		manager.SetPromoteBackoffSchedule([]time.Duration{15 * time.Millisecond, 5 * time.Second}, 5*time.Second)
@@ -6125,8 +6130,6 @@ func TestFinalHTTPPromoteDrainFailuresAbortPromotionAndStayInHTTP(t *testing.T) 
 		case <-time.After(5 * time.Second):
 			t.Fatal("timed out waiting for HTTP fallback")
 		}
-		// Induce a persistence error by closing the underlying SQLite handle before promote drain persists.
-		_ = db.Close()
 		onSubReady.Store(true)
 		srv.SetDropAfterAuth(false)
 		select {
