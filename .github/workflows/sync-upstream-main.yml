@@ -22,14 +22,25 @@ concurrency:
 jobs:
   sync:
     if: github.repository == 'nekopara-ai/CPA-Manager-Plus'
+    name: Sync ${{ matrix.line }} into ${{ matrix.branch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - line: maint/1.14
+            branch: codex/cpamp-effective-tier
+          - line: main
+            branch: codex/cpamp-v2-effective-tier
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      PATCH_BRANCH: codex/cpamp-effective-tier
+      UPSTREAM_LINE: ${{ matrix.line }}
+      PATCH_BRANCH: ${{ matrix.branch }}
       UPSTREAM_REPOSITORY: cpamp-hq/cpamp
 
     steps:
       - name: Disable inherited upstream publishing workflows
+        if: matrix.line == 'maint/1.14'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -59,6 +70,7 @@ jobs:
           done
 
       - name: Checkout fork main
+        if: matrix.line == 'maint/1.14'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -106,6 +118,7 @@ jobs:
           BASH
 
       - name: Sync main from upstream maint/1.14
+        if: matrix.line == 'maint/1.14'
         shell: bash
         run: |
           set -euo pipefail
@@ -132,6 +145,7 @@ jobs:
           fi
 
       - name: Disable all workflows not used by the fork
+        if: matrix.line == 'maint/1.14'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -169,7 +183,30 @@ jobs:
           ref: ${{ env.PATCH_BRANCH }}
           fetch-depth: 0
 
-      - name: Merge synchronized main into patched image branch
+      - name: Resolve stable v2 release from upstream main
+        if: matrix.line == 'main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # Follow published stable v2 releases on upstream main. Maintenance
+          # releases can also be marked "latest" by GitHub.
+          upstream_tag="$(
+            gh api --paginate "repos/${UPSTREAM_REPOSITORY}/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+              grep -E '^v2\.[0-9]+\.[0-9]+$' | sort -Vr | sed -n '1p'
+          )"
+          [[ "$upstream_tag" =~ ^v2\.[0-9]+\.[0-9]+$ ]]
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPOSITORY}.git" \
+            '+refs/heads/main:refs/remotes/upstream/main' \
+            "refs/tags/${upstream_tag}:refs/upstream/v2-release"
+          main_sha="$(git rev-parse 'refs/upstream/v2-release^{commit}')"
+          git merge-base --is-ancestor "$main_sha" refs/remotes/upstream/main
+          echo "Upstream main release: $upstream_tag ($main_sha)"
+          echo "V2_SOURCE=$main_sha" >> "$GITHUB_ENV"
+
+      - name: Merge selected source into patched image branch
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -178,15 +215,17 @@ jobs:
 
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git fetch --no-tags origin main
-
-          source_sha="$(git rev-parse HEAD)"
-          if git merge-base --is-ancestor origin/main HEAD; then
-            echo "${PATCH_BRANCH} already contains origin/main"
+          if [[ "$UPSTREAM_LINE" == main ]]; then
+            source_ref="${V2_SOURCE:?Missing stable v2 release}"
           else
-            bash "${RUNNER_TEMP}/merge-fork-source.sh" origin/main
+            git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+            source_ref=refs/remotes/origin/main
+          fi
 
-            source_sha="$(git rev-parse HEAD)"
+          before="$(git rev-parse HEAD)"
+          bash "${RUNNER_TEMP}/merge-fork-source.sh" "$source_ref"
+          source_sha="$(git rev-parse HEAD)"
+          if [[ "$source_sha" != "$before" ]]; then
             git push origin "HEAD:refs/heads/${PATCH_BRANCH}"
           fi
 
@@ -197,7 +236,7 @@ jobs:
               -f branch="${PATCH_BRANCH}" \
               -f head_sha="${source_sha}" \
               -f per_page=100 \
-              --jq '[.workflow_runs[] | select(.status != "completed" or .conclusion == "success")] | length'
+              --jq '[.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and (.status != "completed" or .conclusion == "success"))] | length'
           )"
           if [[ "${blocking_runs}" == "0" ]]; then
             # GITHUB_TOKEN pushes do not trigger another workflow. Explicitly
