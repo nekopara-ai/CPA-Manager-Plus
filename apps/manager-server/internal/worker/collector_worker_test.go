@@ -142,6 +142,21 @@ func TestCollectorServiceRestartAndStop(t *testing.T) {
 	manager := collectorpkg.NewManager(cfg, db)
 	collectorService := collectorservice.New(manager)
 	t.Cleanup(func() { _ = collectorService.Stop(context.Background()) })
+	awaitRunning := func() {
+		t.Helper()
+		awaitRequest()
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			status := collectorService.Status()
+			if status.Collector == "running" {
+				return
+			}
+			if status.Collector != "starting" || time.Now().After(deadline) {
+				t.Fatalf("collector did not reach running status: %#v", status)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
 	managerCfg := store.ManagerConfig{
 		CPAConnection: store.ManagerCPAConnectionConfig{
 			CPABaseURL:    upstream.URL,
@@ -160,19 +175,13 @@ func TestCollectorServiceRestartAndStop(t *testing.T) {
 		t.Fatalf("start collector: %v", err)
 	}
 	// Synchronize with the worker instead of assuming it has not been scheduled yet.
-	awaitRequest()
-	if status := collectorService.Status(); status.Collector != "running" {
-		t.Fatalf("collector status after start = %#v", status)
-	}
+	awaitRunning()
 	managerCfg.Collector.PollIntervalMS = int((2 * time.Hour) / time.Millisecond)
 	if err := collectorService.Restart(context.Background(), managerCfg); err != nil {
 		t.Fatalf("restart collector: %v", err)
 	}
 	// Synchronize with the worker instead of assuming it has not been scheduled yet.
-	awaitRequest()
-	if status := collectorService.Status(); status.Collector != "running" {
-		t.Fatalf("collector status after restart = %#v", status)
-	}
+	awaitRunning()
 	if err := collectorService.Stop(context.Background()); err != nil {
 		t.Fatalf("stop collector: %v", err)
 	}

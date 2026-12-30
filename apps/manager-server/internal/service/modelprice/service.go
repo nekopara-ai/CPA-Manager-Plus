@@ -740,7 +740,16 @@ func syncResultSource(sources []string) string {
 	return ""
 }
 
-func (s *Service) syncHTTPClient(_ context.Context) (*http.Client, bool, error) {
+func (s *Service) syncHTTPClient(ctx context.Context) (*http.Client, bool, error) {
+	if cpa.HasExternalSavedCredentialGate(ctx) {
+		// The External binding must still authorize this management operation
+		// before the Manager contacts a catalog or imports any prices.
+		probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		if _, err := cpa.FetchManagementConfig(probeCtx, "", ""); err != nil {
+			return nil, false, err
+		}
+	}
 	// Price sources are fetched by Manager Server, which may run on a different
 	// host or in a different network namespace from CPA. Use this process's
 	// network configuration (including standard proxy environment variables),
