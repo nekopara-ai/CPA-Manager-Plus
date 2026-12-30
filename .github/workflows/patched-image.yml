@@ -81,8 +81,7 @@ jobs:
           fi
 
           git fetch --no-tags origin \
-            "+refs/heads/${PATCH_BRANCH}:refs/remotes/origin/${PATCH_BRANCH}" \
-            '+refs/heads/main:refs/remotes/origin/main'
+            "+refs/heads/${PATCH_BRANCH}:refs/remotes/origin/${PATCH_BRANCH}"
 
           patch_head="$(git rev-parse "refs/remotes/origin/${PATCH_BRANCH}")"
           if [[ -n "${EXPECTED_SOURCE_SHA}" && ! "${EXPECTED_SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]]; then
@@ -98,10 +97,20 @@ jobs:
             exit 1
           fi
 
-          upstream_tag="v2.0.1"
+          # Follow published stable v2 releases on upstream main. Maintenance
+          # releases can also be marked "latest" by GitHub.
+          upstream_tag="$(
+            gh api --paginate "repos/${UPSTREAM_REPOSITORY}/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+              grep -E '^v2\.[0-9]+\.[0-9]+$' | sort -Vr | sed -n '1p'
+          )"
           [[ "$upstream_tag" =~ ^v2\.[0-9]+\.[0-9]+$ ]]
-          git fetch --no-tags "https://github.com/cpamp-hq/cpamp.git" "refs/tags/${upstream_tag}"
-          main_sha="$(git rev-parse FETCH_HEAD^{commit})"
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPOSITORY}.git" \
+            '+refs/heads/main:refs/remotes/upstream/main' \
+            "refs/tags/${upstream_tag}:refs/upstream/v2-release"
+          main_sha="$(git rev-parse 'refs/upstream/v2-release^{commit}')"
+          git merge-base --is-ancestor "$main_sha" refs/remotes/upstream/main
+          echo "Upstream main release: $upstream_tag ($main_sha)"
           git merge-base --is-ancestor "$main_sha" "$source_sha"
           patch_revision="$(git rev-list --count "${main_sha}..${source_sha}")"
           version="${upstream_tag#v}-nekopara.${patch_revision}"
@@ -109,6 +118,23 @@ jobs:
           echo "source_sha=${source_sha}" >> "${GITHUB_OUTPUT}"
           echo "upstream_tag=${upstream_tag}" >> "${GITHUB_OUTPUT}"
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Verify Tencent panel integrations and regression coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          accounts=apps/web/src/features/accounts
+          detail="$accounts/components/accountDetail"
+          manager=apps/manager-server/internal
+          git grep -F '<CredentialPolicyFields' -- "$detail/AccountConfigurationTab.tsx"
+          git grep -F '<FingerprintPolicyFields' -- "$detail/CredentialPolicyFields.tsx"
+          git grep -F '<FingerprintDetails' -- "$detail/AccountOverviewTab.tsx"
+          git grep -F 'per-model display contract' -- "$accounts/model/accountFingerprint.test.ts"
+          git grep -F 'uses CPA translated effective tier' -- apps/web/src/utils/usage.test.ts
+          git grep -F 'TestCodexFinalTierSurvivesStorageExportAndPricing' -- "$manager/store/usage_service_tier_test.go"
+          git grep -F 'TestSyncUsesManagerNetworkWithoutConsultingV8OrV0CPA' -- "$manager/service/modelprice/service_test.go"
+          test -s "$detail/CredentialPolicyFields.test.tsx"
+          test -s "$accounts/components/FingerprintDetails.test.tsx"
 
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
