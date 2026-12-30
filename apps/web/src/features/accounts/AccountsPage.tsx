@@ -1793,7 +1793,13 @@ export function AccountsPage() {
   const accountHistoryAutoRequestContextKeyRef = useRef<string | null>(null);
   const accountWindowUsageReqIdRef = useRef(0);
   const accountWindowUsageAbortRef = useRef<AbortController | null>(null);
-  const accountWindowUsageAutoLoadKeyRef = useRef<string | null>(null);
+  const accountWindowUsageLoadRef = useRef<{
+    scope: string;
+    header: string;
+    poll: number;
+    pendingRefresh: boolean;
+  } | null>(null);
+  const [windowUsageCatchUpRevision, setWindowUsageCatchUpRevision] = useState(0);
   const reauthQuotaProofReqIdRef = useRef(0);
   const reauthQuotaProofAbortRef = useRef<AbortController | null>(null);
   const hydratedReauthQuotaProofKeysRef = useRef<Map<string, string>>(new Map());
@@ -2447,7 +2453,7 @@ export function AccountsPage() {
     hydratedReauthQuotaProofKeysRef.current.clear();
     failedReauthQuotaProofKeysRef.current = { generationKey: '', keys: new Set() };
     accountActionCandidatesRef.current = [];
-    accountWindowUsageAutoLoadKeyRef.current = null;
+    accountWindowUsageLoadRef.current = null;
     usageValuesRequestIdRef.current += 1;
     usageValuesAutoLoadKeyRef.current = null;
     detailEventsRequestIdRef.current += 1;
@@ -2535,6 +2541,8 @@ export function AccountsPage() {
           : loadFiles(),
       loadHeaderSnapshots(),
     ]);
+    if (activeCredentialEvidenceScopeKeyRef.current !== refreshScopeKey) return;
+    setAccountQuotaRefreshRevision((current) => current + 1);
     setAccountHistoryAutoRefreshRevision((current) => current + 1);
   }, [
     credentialEvidenceScopeKey,
@@ -5416,32 +5424,18 @@ export function AccountsPage() {
     const snapshot = getEffectiveCodexHeaderSnapshot(selectedRow.raw);
     return snapshot ? `${snapshot.event_hash}\u0000${snapshot.timestamp_ms}` : '';
   }, [getEffectiveCodexHeaderSnapshot, selectedRow]);
-  const accountWindowUsageAutoLoadKey = useMemo(
-    () =>
-      JSON.stringify({
-        checking: featureAvailability.checking,
-        managerConnectionFingerprint,
-        requestMonitoringAvailable: featureAvailability.requestMonitoringAvailable,
-        selectedRowKey: selectedRow?.selectionKey ?? selectedRowKey,
-        selectedRowIdentitySignature,
-        selectedHeaderSnapshotRevision,
-        historyRevision: accountHistoryRefreshRevision,
-        historyAutoRevision: accountHistoryAutoRefreshRevision,
-        quotaRevision: accountQuotaRefreshRevision,
-      }),
-    [
-      accountHistoryAutoRefreshRevision,
-      accountHistoryRefreshRevision,
-      accountQuotaRefreshRevision,
-      featureAvailability.checking,
-      featureAvailability.requestMonitoringAvailable,
-      managerConnectionFingerprint,
-      selectedRow,
-      selectedHeaderSnapshotRevision,
-      selectedRowIdentitySignature,
-      selectedRowKey,
-    ]
-  );
+  const accountWindowUsageScope = JSON.stringify({
+    checking: featureAvailability.checking,
+    headerSnapshotLoadKey,
+    selectedRowKey,
+    provider: selectedRow?.provider,
+    selectedRowIdentitySignature,
+    credentialRevision: selectedRow
+      ? getCredentialEvidenceBoundary(selectedRow.raw).localAtMs
+      : null,
+    historyRevision: accountHistoryRefreshRevision,
+    quotaRevision: accountQuotaRefreshRevision,
+  });
   const listQuotaWindowsByRowKey = useMemo(() => {
     const result = new Map<string, AccountQuotaWindowDefinition[]>();
     for (const row of pageRows) {
@@ -6149,7 +6143,7 @@ export function AccountsPage() {
     setHistoryRefreshing(false);
     usageValuesRequestIdRef.current += 1;
     usageValuesAutoLoadKeyRef.current = null;
-    accountWindowUsageAutoLoadKeyRef.current = null;
+    accountWindowUsageLoadRef.current = null;
     setAccountWindowUsageQueryContext(null);
     detailEventsRequestIdRef.current += 1;
     detailEventsAutoLoadKeyRef.current = null;
@@ -6709,9 +6703,10 @@ export function AccountsPage() {
         err instanceof Error ? err.message : t('notification.load_failed')
       );
     } finally {
-      if (accountWindowUsageReqIdRef.current === requestId) {
-        if (accountWindowUsageAbortRef.current === controller) {
-          accountWindowUsageAbortRef.current = null;
+      if (isCurrentRequest() && accountWindowUsageAbortRef.current === controller) {
+        accountWindowUsageAbortRef.current = null;
+        if (accountWindowUsageLoadRef.current?.pendingRefresh) {
+          setWindowUsageCatchUpRevision((current) => current + 1);
         }
       }
     }
@@ -7937,7 +7932,7 @@ export function AccountsPage() {
       accountWindowUsageAbortRef.current?.abort();
       accountWindowUsageAbortRef.current = null;
       if (hadInFlightRequest || !selectedRow || !selectedRowKey) {
-        accountWindowUsageAutoLoadKeyRef.current = null;
+        accountWindowUsageLoadRef.current = null;
       }
       return;
     }
@@ -7948,11 +7943,33 @@ export function AccountsPage() {
     ) {
       return;
     }
-    if (accountWindowUsageAutoLoadKeyRef.current === accountWindowUsageAutoLoadKey) return;
-    accountWindowUsageAutoLoadKeyRef.current = accountWindowUsageAutoLoadKey;
+    const last = accountWindowUsageLoadRef.current;
+    if (last?.scope === accountWindowUsageScope) {
+      if (
+        last.header === selectedHeaderSnapshotRevision &&
+        last.poll === accountHistoryAutoRefreshRevision
+      ) {
+        return;
+      }
+      // A poll can update usage without changing headers. Coalesce both signals
+      // until the active read settles, keeping its original revisions intact.
+      if (accountWindowUsageAbortRef.current) {
+        last.pendingRefresh = true;
+        return;
+      }
+    }
+    accountWindowUsageLoadRef.current = {
+      scope: accountWindowUsageScope,
+      header: selectedHeaderSnapshotRevision,
+      poll: accountHistoryAutoRefreshRevision,
+      pendingRefresh: false,
+    };
     void loadAccountWindowUsage();
   }, [
-    accountWindowUsageAutoLoadKey,
+    accountHistoryAutoRefreshRevision,
+    accountWindowUsageScope,
+    selectedHeaderSnapshotRevision,
+    windowUsageCatchUpRevision,
     activeView,
     canLoadHeaderSnapshots,
     detailTab,
