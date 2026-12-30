@@ -1291,6 +1291,29 @@ func TestStatusFirstReadOfALargeSourceFitsTheScaledBudgetAndPollsAreCached(t *te
 	database := managerStoreWithOperation(t, testAdminKey, model.UpgradeOperation{Stage: model.UpgradeStageCopyIn})
 	handler := newHandler(root, database)
 
+	// A slow HTTP response alone does not identify the snapshot fallback.
+	// Its actual copy creates a scratch directory, even when cleanup removes
+	// that directory before the response. Observe that filesystem operation.
+	scratch := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, scratch)
+	}
+	stamp := time.Unix(1000000000, 0)
+	resetScratch := func() {
+		t.Helper()
+		if err := os.Chtimes(scratch, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	usedScratch := func() bool {
+		t.Helper()
+		info, err := os.Stat(scratch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return !info.ModTime().Equal(stamp)
+	}
+	resetScratch()
 	started := time.Now()
 	_, body := request(t, handler, http.MethodGet, testPrefix+StatusSuffix, bearer(testAdminKey), http.StatusOK)
 	first := time.Since(started)
@@ -1310,14 +1333,19 @@ func TestStatusFirstReadOfALargeSourceFitsTheScaledBudgetAndPollsAreCached(t *te
 	// A poll reuses the verdict for the source state it described. When the
 	// source opened directly via mode=ro&immutable=1 (WAL-free), both the first
 	// read and cached polls complete in milliseconds without copying the 512 MiB
-	// file; when the first read took longer (fallback copy), polls stay at least
+	// file; when the first read staged a fallback copy, polls stay at least
 	// four times faster.
+	copied := usedScratch()
 	for index := range 3 {
+		resetScratch()
 		pollStarted := time.Now()
 		_, body = request(t, handler, http.MethodGet, testPrefix+StatusSuffix, bearer(testAdminKey), http.StatusOK)
 		poll := time.Since(pollStarted)
 		t.Logf("cached poll %d on the %d-byte source: %s", index, info.Size(), poll)
-		if first >= 50*time.Millisecond && poll*4 >= first {
+		if usedScratch() {
+			t.Fatalf("cached poll %d staged a new source snapshot", index)
+		}
+		if copied && poll*4 >= first {
 			t.Fatalf("poll %d after the first read took %s against a %s first read; the verified source was not reused (%s)",
 				index, poll, first, body)
 		}
