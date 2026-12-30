@@ -89,6 +89,9 @@ const t = ((key: string, options?: Record<string, unknown>) => {
     'monitoring.service_tier_short': 'Tier',
     'monitoring.request_service_tier_short': 'Requested tier',
     'monitoring.response_service_tier_short': 'Reported tier',
+
+    'monitoring.service_tier_breakdown':
+      'Requested {{request}} · Translated {{effective}} · Reported {{response}}',
     'monitoring.this_call_cost': 'Cost',
     'monitoring.this_call_usage': 'Usage',
     'monitoring.this_call_cache_rate': 'This Call Cache Rate',
@@ -227,9 +230,7 @@ describe('RealtimeEventsPanel', () => {
       })
     );
 
-    expect(markup).toContain(
-      `class="${styles.realtimeSettingsColumn}">Reasoning / Tier</th>`
-    );
+    expect(markup).toContain(`class="${styles.realtimeSettingsColumn}">Reasoning / Tier</th>`);
     expect(markup).toContain('>TPS</th>');
     expect(markup).toContain(styles.realtimeTpsColumn);
     expect(markup).toContain(styles.realtimeLatencyColumn);
@@ -287,6 +288,50 @@ describe('RealtimeEventsPanel', () => {
     expect(markup).toContain('HTTP 429');
     expect(markup).toContain(`<span class="${styles.realtimeStatusCode}">HTTP 429</span>`);
     expect(markup).toContain('rate limit exceeded');
+  });
+
+  it('shows the canonical tier before the original Codex request tier', () => {
+    const markup = renderPanel(
+      baseRow({
+        executorType: 'codex',
+        serviceTier: 'priority',
+        requestServiceTier: 'auto',
+        responseServiceTier: 'default',
+      })
+    );
+
+    expect(markup).toContain('>Service</span><span class=');
+    expect(markup).toContain('>priority</span>');
+    expect(markup).not.toContain('>auto</span>');
+  });
+
+  it('shows the CPA translated tier in the tooltip without mistaking it for the request tier', () => {
+    const markup = renderPanel(
+      baseRow({
+        executorType: 'codex',
+        serviceTier: 'default',
+        requestServiceTier: 'auto',
+        effectiveServiceTier: 'default',
+        responseServiceTier: 'default',
+      })
+    );
+
+    expect(markup).toContain('>default</span>');
+    expect(markup).toContain('Requested auto · Translated default · Reported default');
+  });
+
+  it('marks the translated tier as missing when CPA never reported one', () => {
+    const markup = renderPanel(
+      baseRow({
+        executorType: 'codex',
+        serviceTier: 'priority',
+        requestServiceTier: 'auto',
+        responseServiceTier: 'default',
+      })
+    );
+
+    expect(markup).toContain('Translated -');
+    expect(markup).toContain('Requested auto · Translated - · Reported default');
   });
 
   it('renders structured xAI free-usage exhaustion evidence', () => {
@@ -360,11 +405,11 @@ describe('RealtimeEventsPanel', () => {
     expect(markup).toContain('<colgroup>');
     expect(markup.match(/<col\b/g)).toHaveLength(10);
     expect(
-      markup.match(new RegExp(`class="[^"]*${styles.realtimeSettingValue}[^"]*">-</span>`, 'g'))
+      markup.match(
+        new RegExp(`class="[^"]*${styles.realtimeSettingValue}[^"]*"[^>]*>-</span>`, 'g')
+      )
     ).toHaveLength(2);
-    expect(markup).toContain(
-      `class="${styles.realtimeSettingsColumn}">Reasoning / Tier</th>`
-    );
+    expect(markup).toContain(`class="${styles.realtimeSettingsColumn}">Reasoning / Tier</th>`);
     expect(markup).toContain('>TPS</th>');
     expect(markup).toContain('Success');
     expect(markup).toContain('>Elapsed</th>');
@@ -645,9 +690,7 @@ describe('RealtimeEventsPanel', () => {
     expect(fullMarkup).toContain(`<details class="${styles.realtimeRequestMetadata}">`);
     expect(fullMarkup).toContain('<summary>Request metadata</summary>');
     expect(fullMarkup).toContain('Client IP: 192.0.2.10');
-    expect(fullMarkup).toContain(
-      'Forwarded chain (unverified): 203.0.113.5, 198.51.100.8'
-    );
+    expect(fullMarkup).toContain('Forwarded chain (unverified): 203.0.113.5, 198.51.100.8');
     expect(fullMarkup).toContain('User-Agent: test-client/1.0');
   });
 
@@ -711,7 +754,9 @@ describe('RealtimeEventsPanel', () => {
     expect(markup).toContain('>Cache Creation</span><span class=');
     expect(markup).toContain('>151.0K</span>');
     expect(markup).toContain('>1.0K</span>');
-    expect(markup).toContain('aria-label="Total: 33, Input: 152.6K, Output: 20, Reasoning: 3, Cached: 0, Cache Read: 151.0K, Cache Creation: 1.0K"');
+    expect(markup).toContain(
+      'aria-label="Total: 33, Input: 152.6K, Output: 20, Reasoning: 3, Cached: 0, Cache Read: 151.0K, Cache Creation: 1.0K"'
+    );
     expect(markup).toContain('tabindex="0"');
   });
 

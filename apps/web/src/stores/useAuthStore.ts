@@ -44,6 +44,11 @@ interface AuthStoreState extends AuthState {
     commit?: string | null
   ) => void;
   updateServerPluginSupport: (supportsPlugin: boolean) => void;
+  updateServerCapabilities: (capabilities: {
+    excludedModelsPrecedence?: 'merge' | 'override' | null;
+    serverFork?: string | null;
+  }) => void;
+
   updateConnectionStatus: (status: ConnectionStatus, error?: string | null) => void;
 }
 
@@ -88,6 +93,8 @@ export const useAuthStore = create<AuthStoreState>()(
       serverVersion: null,
       serverCommit: null,
       serverBuildDate: null,
+      serverExcludedModelsPrecedence: null,
+      serverFork: null,
       supportsPlugin: false,
       sessionMode: '',
       sessionPanelBase: '',
@@ -218,6 +225,8 @@ export const useAuthStore = create<AuthStoreState>()(
             serverVersion: null,
             serverCommit: null,
             serverBuildDate: null,
+            serverExcludedModelsPrecedence: null,
+            serverFork: null,
           });
           useModelsStore.getState().clearCache();
           clearSwrCache();
@@ -288,6 +297,8 @@ export const useAuthStore = create<AuthStoreState>()(
           serverVersion: null,
           serverCommit: null,
           serverBuildDate: null,
+          serverExcludedModelsPrecedence: null,
+          serverFork: null,
           supportsPlugin: false,
           sessionMode: '',
           sessionPanelBase: '',
@@ -313,6 +324,8 @@ export const useAuthStore = create<AuthStoreState>()(
             serverVersion: null,
             serverCommit: null,
             serverBuildDate: null,
+            serverExcludedModelsPrecedence: null,
+            serverFork: null,
           });
 
           // 验证连接
@@ -349,6 +362,17 @@ export const useAuthStore = create<AuthStoreState>()(
       },
 
       // 更新连接状态
+      updateServerCapabilities: ({ excludedModelsPrecedence, serverFork }) => {
+        set((state) => ({
+          serverExcludedModelsPrecedence:
+            excludedModelsPrecedence !== undefined
+              ? excludedModelsPrecedence
+              : (state.serverExcludedModelsPrecedence ?? null),
+          serverFork: serverFork !== undefined ? serverFork : (state.serverFork ?? null),
+        }));
+      },
+
+
       updateConnectionStatus: (status, error = null) => {
         set({
           connectionStatus: status,
@@ -389,6 +413,17 @@ if (typeof window !== 'undefined') {
     useAuthStore.getState().logout();
   });
 
+  window.addEventListener('server-capabilities-update', ((e: CustomEvent) => {
+    const detail = e.detail || {};
+    useAuthStore.getState().updateServerCapabilities({
+      excludedModelsPrecedence:
+        detail.excludedModelsPrecedence === 'override' ||
+        detail.excludedModelsPrecedence === 'merge'
+          ? detail.excludedModelsPrecedence
+          : null,
+      serverFork: typeof detail.serverFork === 'string' ? detail.serverFork : null,
+    });
+  }) as EventListener);
   window.addEventListener('server-version-update', ((e: CustomEvent) => {
     const detail = e.detail || {};
     useAuthStore

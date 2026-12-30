@@ -61,6 +61,13 @@ import {
 } from '@/utils/plans';
 import { buildAccountSubscriptionPresentation } from './accountSubscriptionPresentation';
 import { parseTrustedAntigravityActionUrl } from '@/utils/antigravityErrorLinks';
+import {
+  accountFingerprintMatchesFilter,
+  isAccountFingerprintReady,
+  resolveAccountFingerprint,
+  type AccountFingerprintFilter,
+  type AccountFingerprintSummary,
+} from './accountFingerprint';
 
 export {
   compareQuotaResetLabels,
@@ -209,6 +216,7 @@ export interface AccountRow {
   quota: AccountQuotaSummary;
   usage: AccountUsageSummary;
   inspection: AccountInspectionSummary | null;
+  fingerprint?: AccountFingerprintSummary;
   raw: AuthFileItem;
 }
 
@@ -229,6 +237,7 @@ export interface AccountMetrics {
   disabled: number;
   unconfirmed: number;
   needsInspectionAction: number;
+  fingerprintReady: number;
 }
 
 export interface AccountMetricOperationalContext {
@@ -242,6 +251,7 @@ export interface AccountRowFilters extends AccountMetricOperationalContext {
   status: AccountStatusFilter;
   plan: string | readonly string[];
   quotaBand: AccountQuotaBand;
+  fingerprint?: AccountFingerprintFilter;
   search: string;
   codexStatusBySelectionKey?: ReadonlyMap<string, AuthFileCodexStatusSummary>;
 }
@@ -587,6 +597,7 @@ export const buildAccountRows = (
       quota,
       usage: buildUsageSummary(file),
       inspection,
+      fingerprint: resolveAccountFingerprint(file, provider),
       raw: file,
     };
   });
@@ -677,6 +688,7 @@ const needsAccountAttention = (
     ? requestEvidence
     : null;
   return Boolean(
+    row.fingerprint?.state === 'blocked' ||
     resolveAccountAuthenticationProblemEvidence(row, requestEvidence) ||
     isAccountQuotaRefreshProblemCurrent(row, requestEvidence) ||
     (isAccountObservedDiagnosticProblemCurrent(row, requestEvidence) &&
@@ -733,9 +745,13 @@ export const buildAccountMetrics = (
     disabled: 0,
     unconfirmed: 0,
     needsInspectionAction: 0,
+    fingerprintReady: 0,
   };
 
   rows.forEach((row) => {
+    if (row.provider === 'codex' && isAccountFingerprintReady(row.fingerprint)) {
+      metrics.fingerprintReady += 1;
+    }
     const status = classifyAccountMetricStatus(row, context);
     metrics[status] += 1;
     const requestEvidence = getRowRequestHealthEvidence(row, context.requestEvidenceBySelectionKey);
@@ -812,17 +828,11 @@ export const filterAccountRows = (rows: AccountRow[], filters: AccountRowFilters
     if (selectedPlans && !selectedPlans.has(rowPlan)) {
       return false;
     }
-    if (
-      !matchesStatusFilter(
-        row,
-        filters.status,
-        filters.codexStatusBySelectionKey,
-        filters
-      )
-    ) {
+    if (!matchesStatusFilter(row, filters.status, filters.codexStatusBySelectionKey, filters)) {
       return false;
     }
     if (!matchesQuotaBand(row, filters.quotaBand)) return false;
+    if (!accountFingerprintMatchesFilter(row.fingerprint, filters.fingerprint)) return false;
     if (!search) return true;
     const values = [
       row.accountLabel,
@@ -943,11 +953,7 @@ export const getPlanOptions = (rows: AccountRow[], t?: TFunction): AccountPlanOp
       return;
     }
     const presentation = getPlanPresentation({ provider: row.provider, planType: row.planType, t });
-    const label = getCanonicalPlanFilterLabel(
-      plan,
-      t,
-      presentation?.shortLabel ?? plan
-    );
+    const label = getCanonicalPlanFilterLabel(plan, t, presentation?.shortLabel ?? plan);
     const previousLabel = labels.get(plan);
     if (!previousLabel || label < previousLabel) labels.set(plan, label);
   });

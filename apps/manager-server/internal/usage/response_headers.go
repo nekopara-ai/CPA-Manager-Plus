@@ -551,7 +551,8 @@ func isResponseHeaderAllowed(key string) bool {
 		return false
 	}
 	switch key {
-	case "x-codex-plan-type",
+	case "x-codex-turn-state",
+		"x-codex-plan-type",
 		"x-codex-active-limit",
 		"x-codex-rate-limit-reached-type",
 		"x-codex-credits-balance",

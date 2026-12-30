@@ -19,6 +19,7 @@ export { QuotaWindowCard } from './QuotaWindowCard';
 export { AccountQuotaMatrix } from './AccountQuotaMatrix';
 export { AccountsBatchDeletePreview } from './AccountsBatchDeletePreview';
 export { AccountMetricsGrid } from './AccountMetricsGrid';
+export { AccountFingerprintStatus } from './AccountFingerprintStatus';
 export { AccountLatestRequest } from './AccountLatestRequest';
 export { AccountProviderTabs } from './AccountProviderTabs';
 

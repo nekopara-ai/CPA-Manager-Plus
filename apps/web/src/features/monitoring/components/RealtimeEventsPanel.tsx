@@ -18,6 +18,7 @@ import { PaginationControls } from '@/features/monitoring/components/MonitoringS
 import { MonitoringPanel } from '@/features/monitoring/components/MonitoringPanel';
 import { formatPercent } from '@/features/monitoring/components/accountOverviewPresentation';
 import { buildRealtimeSourceDisplay } from '@/features/monitoring/realtimeSourceDisplay';
+
 import type { MonitoringEventRow } from '@/features/monitoring/hooks/useMonitoringData';
 import type { AccountDisplayMode } from '@/features/monitoring/accountOverviewState';
 import { useNotificationStore } from '@/stores';
@@ -345,6 +346,9 @@ const getRealtimeDurationToneClass = (value: number | null | undefined) => {
   if (parsed >= 15000) return styles.warnText;
   return styles.goodText;
 };
+
+// Response lengths are observations only; gateway/model/pair acceptance is not present here.
+// Do not color a number as healthy/degraded or treat it as injection evidence.
 
 const formatRealtimeDateParts = (timestampMs: number, locale: string) => {
   const date = new Date(timestampMs);
@@ -1412,11 +1416,13 @@ export function RealtimeEventsPanel({
               const serviceTier = formatOptionalText(row.serviceTier);
               const requestServiceTier = formatOptionalText(row.requestServiceTier);
               const responseServiceTier = formatOptionalText(row.responseServiceTier);
-              const effectiveServiceTier =
-                requestServiceTier !== '-'
-                  ? requestServiceTier
-                  : serviceTier !== '-'
-                    ? serviceTier
+              const translatedServiceTier = formatOptionalText(row.effectiveServiceTier);
+
+              const displayServiceTier =
+                serviceTier !== '-'
+                  ? serviceTier
+                  : requestServiceTier !== '-'
+                    ? requestServiceTier
                     : responseServiceTier;
               const requestDiagnosticDetails = buildRequestDiagnosticDetails(row, t, locale);
               const requestDiagnosticTooltipId = requestDiagnosticDetails
@@ -1498,8 +1504,14 @@ export function RealtimeEventsPanel({
                         </span>
                         <span
                           className={`${styles.realtimeSettingValue} ${styles.realtimeServiceValue}`}
+                          title={t('monitoring.service_tier_breakdown', {
+                            request: requestServiceTier,
+                            effective: translatedServiceTier,
+                            response: responseServiceTier,
+                            defaultValue: `Requested ${requestServiceTier} · Translated ${translatedServiceTier} · Reported ${responseServiceTier}`,
+                          })}
                         >
-                          {effectiveServiceTier}
+                          {displayServiceTier}
                         </span>
                       </span>
                     </div>

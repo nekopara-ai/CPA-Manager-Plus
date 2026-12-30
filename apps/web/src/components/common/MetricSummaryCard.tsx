@@ -45,6 +45,7 @@ export type MetricSummaryCardIcon =
   | 'credential'
   | 'available'
   | 'attention'
+  | 'fingerprint'
   | 'quota-risk'
   | 'disabled'
   | 'unconfirmed'
@@ -102,6 +103,7 @@ const summaryIconMap: Record<MetricSummaryCardIcon, ComponentType<IconProps>> = 
   credential: IconKey,
   available: IconShieldCheck,
   attention: IconTriangleAlert,
+  fingerprint: IconBinary,
   'quota-risk': IconPercentCircle,
   disabled: IconBan,
   unconfirmed: IconCircleHelp,

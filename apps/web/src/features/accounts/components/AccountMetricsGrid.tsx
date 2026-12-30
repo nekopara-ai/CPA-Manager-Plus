@@ -31,6 +31,14 @@ export function AccountMetricsGrid({ metrics }: AccountMetricsGridProps) {
       accent: 'green' as const,
     },
     {
+      key: 'fingerprint-ready',
+      label: t('accounts.metric_fingerprint_ready'),
+      value: metrics.fingerprintReady,
+      meta: t('accounts.metric_fingerprint_ready_meta'),
+      icon: 'fingerprint' as const,
+      accent: 'teal' as const,
+    },
+    {
       key: 'attention',
       label: t('accounts.metric_attention'),
       value: metrics.needsAttention,

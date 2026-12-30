@@ -1,3 +1,4 @@
+import { CredentialPolicyFields } from './CredentialPolicyFields';
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -184,8 +185,13 @@ export function AccountConfigurationTab({
   hideInlineActions = false,
 }: AccountConfigurationTabProps) {
   const { t } = useTranslation();
+  const serverVersion = useAuthStore((authState) => authState.serverVersion);
+  const serverExcludedModelsPrecedence = useAuthStore(
+    (authState) => authState.serverExcludedModelsPrecedence ?? null
+  );
   const exclusionPriority = getAccountModelExclusionPriority(
-    useAuthStore((authState) => authState.serverVersion)
+    serverVersion,
+    serverExcludedModelsPrecedence
   );
   const reloadButtonId = useId();
   const {
@@ -462,6 +468,14 @@ export function AccountConfigurationTab({
               />
             </>
           ) : null}
+
+          <CredentialPolicyFields
+            draft={draft}
+            errors={errors}
+            disabled={disabled}
+            onChange={editor.updateField}
+            effective={row.fingerprint?.snapshot?.effective}
+          />
 
           {capabilities.websockets || capabilities.supportsSiwc || draft.useSiwc ? (
             <DrawerSettingList>

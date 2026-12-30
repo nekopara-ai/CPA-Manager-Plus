@@ -185,6 +185,61 @@ describe('buildEventRows', () => {
     expect(row.searchText).toContain('medium');
   });
 
+  it('uses the canonical effective tier instead of the original Codex request tier', () => {
+    const [row] = buildRows({
+      executor_type: 'codex',
+      service_tier: 'priority',
+      request_service_tier: 'auto',
+      response_service_tier: 'default',
+    });
+
+    expect(row.serviceTier).toBe('priority');
+    expect(row.requestServiceTier).toBe('auto');
+    expect(row.responseServiceTier).toBe('default');
+  });
+
+  it('uses CPA translated effective tier for direct compatible usage data', () => {
+    const [row] = buildRows({
+      executor_type: 'codex',
+      service_tier: 'auto',
+      request_service_tier: 'auto',
+      effective_service_tier: 'priority',
+      response_service_tier: 'default',
+    });
+
+    expect(row.serviceTier).toBe('priority');
+    expect(row.effectiveServiceTier).toBe('priority');
+  });
+
+  it('treats a reported blank CPA effective tier as default and keeps it visible', () => {
+    const [row] = buildRows({
+      executor_type: 'codex',
+      service_tier: 'auto',
+      request_service_tier: 'auto',
+      effective_service_tier: 'default',
+      response_service_tier: 'default',
+    });
+
+    expect(row.serviceTier).toBe('default');
+    expect(row.effectiveServiceTier).toBe('default');
+  });
+
+  it('shows final auto while keeping the original priority request searchable', () => {
+    const [row] = buildRows({
+      provider: 'codex',
+      service_tier: 'priority',
+      request_service_tier: 'priority',
+      effective_service_tier: 'auto',
+      response_service_tier: 'default',
+    });
+    expect(row.serviceTier).toBe('auto');
+    expect(row.effectiveServiceTier).toBe('auto');
+    expect(row.requestServiceTier).toBe('priority');
+    expect(row.responseServiceTier).toBe('default');
+    expect(row.searchText).toContain('auto');
+    expect(row.searchText).toContain('priority');
+  });
+
   it('uses the analytics model as primary identity while keeping requested and resolved models searchable', () => {
     const [row] = buildRows({
       __modelName: 'deepseek-v4-flash',

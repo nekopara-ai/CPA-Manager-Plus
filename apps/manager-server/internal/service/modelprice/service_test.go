@@ -997,9 +997,12 @@ func TestFetchAllModelPricesFallsBackWhenPreferredSourceHangs(t *testing.T) {
 	}
 }
 
-func TestSyncHTTPClientBoundsProxyResolution(t *testing.T) {
+func TestSyncHTTPClientDoesNotFetchRemoteCPAConfig(t *testing.T) {
+	var requests atomic.Int32
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"proxy-url":"http://127.0.0.1:10808"}`))
 	}))
 	t.Cleanup(upstream.Close)
 
@@ -1007,7 +1010,6 @@ func TestSyncHTTPClientBoundsProxyResolution(t *testing.T) {
 		CPAUpstreamURL: upstream.URL,
 		ManagementKey:  "test-key",
 	}})
-	service.syncProxyTimeout = 25 * time.Millisecond
 
 	startedAt := time.Now()
 	client, proxyUsed, err := service.syncHTTPClient(context.Background())
@@ -1019,6 +1021,9 @@ func TestSyncHTTPClientBoundsProxyResolution(t *testing.T) {
 	}
 	if client == nil || proxyUsed {
 		t.Fatalf("client = %#v, proxy used = %v", client, proxyUsed)
+	}
+	if got := requests.Load(); got != 0 {
+		t.Fatalf("remote CPA configuration requests = %d, want 0", got)
 	}
 }
 
@@ -2574,34 +2579,24 @@ func TestDiscoverRuntimeModelsUsesExternalGateResolvedBaseURL(t *testing.T) {
 	}
 }
 
-func TestSyncUsesNestedV8RequestsProxyURLWithoutTouchingV0(t *testing.T) {
-	var proxiedHits atomic.Int32
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		proxiedHits.Add(1)
+func TestSyncUsesManagerNetworkWithoutConsultingV8OrV0CPA(t *testing.T) {
+	var sourceHits atomic.Int32
+	priceSource := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sourceHits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"openai":{"models":{"gpt-test":{"cost":{"input":3,"output":6}}}}}`))
 	}))
-	defer proxy.Close()
+	defer priceSource.Close()
 
-	var v0Hits atomic.Int32
+	var cpaHits atomic.Int32
 	cpaServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/v0/management/") {
-			v0Hits.Add(1)
-			http.NotFound(w, r)
-			return
-		}
-		if r.URL.Path != "/v8/management/config" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("X-CPA-Version", "v8.1.29")
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"config-version":8,"requests":{"proxy-url":%q}}`, proxy.URL)
+		cpaHits.Add(1)
+		http.NotFound(w, r)
 	}))
 	defer cpaServer.Close()
 
 	st := testutil.NewStore(t, testutil.NewConfig(t))
-	modelsDevURL := "http://models.example.invalid/api.json"
+	modelsDevURL := priceSource.URL
 	disabledURL := ""
 	svc := NewMultiSourceWithModelsDev(st, &modelsDevURL, &disabledURL, &disabledURL, staticSetupResolver{
 		setup: store.Setup{
@@ -2613,10 +2608,10 @@ func TestSyncUsesNestedV8RequestsProxyURLWithoutTouchingV0(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Sync() error = %v", err)
 	}
-	if !res.ProxyUsed || proxiedHits.Load() != 1 {
-		t.Fatalf("res.ProxyUsed = %v, proxiedHits = %d, want true and 1", res.ProxyUsed, proxiedHits.Load())
+	if res.ProxyUsed || sourceHits.Load() != 1 {
+		t.Fatalf("res.ProxyUsed = %v, sourceHits = %d, want false and 1", res.ProxyUsed, sourceHits.Load())
 	}
-	if v0Hits.Load() != 0 {
-		t.Fatalf("v0Hits = %d, want 0", v0Hits.Load())
+	if cpaHits.Load() != 0 {
+		t.Fatalf("cpaHits = %d, want 0", cpaHits.Load())
 	}
 }

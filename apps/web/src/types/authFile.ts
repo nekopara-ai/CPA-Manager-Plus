@@ -1,3 +1,4 @@
+import type { FingerprintSnapshot } from './fingerprint';
 /**
  * 认证文件相关类型
  * 基于原项目 src/modules/auth-files.js
@@ -19,7 +20,10 @@ export type AuthFileType =
   | 'empty'
   | 'unknown';
 
+/** Redacted as-of gateway acquisition snapshot; never raw credentials or cookies. */
+
 export interface AuthFileItem {
+  fingerprint_status?: FingerprintSnapshot;
   id?: string;
   name: string;
   type?: AuthFileType | string;

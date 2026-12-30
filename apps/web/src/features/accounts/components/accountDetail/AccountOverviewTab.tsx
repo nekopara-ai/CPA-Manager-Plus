@@ -35,10 +35,14 @@ import {
 } from '@/components/common/MetricSummaryCard';
 import { statusBarDataFromRecentRequests } from '@/utils/recentRequests';
 import { AccountDetailFieldList, AccountDetailFieldValue } from './AccountDetailFieldList';
+
+import type { AccountFingerprintSummary } from '@/features/accounts/model/accountFingerprint';
+import { FingerprintDetails } from '../FingerprintDetails';
 import styles from '@/features/accounts/AccountsPage.module.scss';
 
 interface AccountOverviewTabProps {
   detailView: AccountDetailViewModel;
+  fingerprint?: AccountFingerprintSummary;
   getHealthStatusClass: (status: AccountListHealthStatusKey) => string;
   onSelectTab: (tab: AccountDetailOverviewTargetTab) => void;
 }
@@ -90,7 +94,11 @@ const getActivityMetricTone = (metric: AccountDetailField): MetricSummaryCardTon
   return undefined;
 };
 
-export function AccountOverviewTab({ detailView, getHealthStatusClass }: AccountOverviewTabProps) {
+export function AccountOverviewTab({
+  detailView,
+  fingerprint,
+  getHealthStatusClass,
+}: AccountOverviewTabProps) {
   const { t, i18n } = useTranslation();
   const { decision, capacity, credential, recentStatus, activity, attention } = detailView.overview;
   const recentStatusData = statusBarDataFromRecentRequests(recentStatus.recentRequests);
@@ -297,6 +305,8 @@ export function AccountOverviewTab({ detailView, getHealthStatusClass }: Account
             <AccountDetailFieldList fields={credential.fields} />
           ) : null}
         </DrawerSectionCard>
+
+        <FingerprintDetails summary={fingerprint} />
       </div>
 
       <DrawerSectionCard

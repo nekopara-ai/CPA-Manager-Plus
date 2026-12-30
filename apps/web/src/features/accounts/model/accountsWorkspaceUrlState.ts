@@ -11,6 +11,7 @@ import {
 } from './accountsWorkspaceUiState';
 import { ACCOUNT_STATUS_FILTERS } from './accountRows';
 import type { CredentialHealthInspectionMode } from '@/features/monitoring/model/credentialInspectionSnapshot';
+import { ACCOUNT_FINGERPRINT_FILTERS } from './accountFingerprint';
 
 export type AccountsOAuthEditor = 'excluded' | 'alias';
 
@@ -36,6 +37,9 @@ const QUOTA_BAND_SET: ReadonlySet<AccountsWorkspaceUiState['quotaBandFilter']> =
   'lt20',
   'spent',
 ]);
+const FINGERPRINT_FILTER_SET: ReadonlySet<AccountsWorkspaceUiState['fingerprintFilter']> = new Set(
+  ACCOUNT_FINGERPRINT_FILTERS
+);
 const OPERATIONAL_FILTER_SET: ReadonlySet<AccountsWorkspaceUiState['operationalFilter']> = new Set([
   'all',
   'reauth',
@@ -64,6 +68,7 @@ const MANAGED_QUERY_KEYS = [
   'status',
   'plan',
   'quota',
+  'fingerprint',
   'operation',
   'sort',
   'direction',
@@ -129,6 +134,12 @@ export const readAccountsWorkspaceUrlState = (
     statusFilter: readEnum(params, 'status', STATUS_FILTER_SET, fallback.statusFilter),
     planFilter: readPlanFilter(params, fallback.planFilter),
     quotaBandFilter: readEnum(params, 'quota', QUOTA_BAND_SET, fallback.quotaBandFilter),
+    fingerprintFilter: readEnum(
+      params,
+      'fingerprint',
+      FINGERPRINT_FILTER_SET,
+      fallback.fingerprintFilter
+    ),
     operationalFilter: readEnum(
       params,
       'operation',
@@ -192,6 +203,7 @@ export const writeAccountsWorkspaceUrlSearch = (
     params.set('plan', normalizedPlanFilter.length > 0 ? normalizedPlanFilter.join(',') : 'all');
   }
   setNonDefault(params, 'quota', state.quotaBandFilter, defaults.quotaBandFilter);
+  setNonDefault(params, 'fingerprint', state.fingerprintFilter, defaults.fingerprintFilter);
   setNonDefault(params, 'operation', state.operationalFilter, defaults.operationalFilter);
   if (
     state.accountSort.key !== defaults.accountSort.key ||

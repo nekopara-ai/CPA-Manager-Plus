@@ -401,12 +401,14 @@ import {
   AccountOverviewTab,
   AccountProviderTabs,
   AccountQuotaTab,
+  AccountFingerprintStatus,
   AccountsBatchDeletePreview,
   CodexResetCreditModal,
   type CodexResetCreditModalNotice,
   type CodexResetUnknownOutcomeStatus,
 } from '@/features/accounts/components';
 import { AccountPluginTab } from '@/features/accounts/components/accountDetail';
+import type { AccountFingerprintFilter } from '@/features/accounts/model/accountFingerprint';
 import {
   accountQuotaSnapshotApi,
   authFilesApi,
@@ -1841,6 +1843,9 @@ export function AccountsPage() {
   const [planFilter, setPlanFilter] = useState(() => initialWorkspaceUrlState.planFilter);
   const [quotaBandFilter, setQuotaBandFilter] = useState<AccountQuotaBand>(
     () => initialWorkspaceUrlState.quotaBandFilter
+  );
+  const [fingerprintFilter, setFingerprintFilter] = useState<AccountFingerprintFilter>(
+    () => initialWorkspaceUrlState.fingerprintFilter
   );
   const [operationalFilter, setOperationalFilter] = useState<AccountOperationalFilter>(
     () => initialWorkspaceUrlState.operationalFilter
@@ -5154,6 +5159,7 @@ export function AccountsPage() {
         status: statusFilter,
         plan: planFilterValues,
         quotaBand: quotaBandFilter,
+        fingerprint: fingerprintFilter,
         search,
         codexStatusBySelectionKey,
         pendingActionsByRowKey: actionCandidatesByRowKey,
@@ -5171,6 +5177,7 @@ export function AccountsPage() {
       rows,
       search,
       statusFilter,
+      fingerprintFilter,
     ]
   );
   const filteredRows = useMemo(() => {
@@ -6435,6 +6442,7 @@ export function AccountsPage() {
       statusFilter,
       planFilter,
       quotaBandFilter,
+      fingerprintFilter,
       operationalFilter,
       accountSort,
       pageSize,
@@ -6454,6 +6462,7 @@ export function AccountsPage() {
     quotaBandFilter,
     search,
     statusFilter,
+    fingerprintFilter,
   ]);
 
   const workspaceUrlState = useMemo(
@@ -6463,6 +6472,7 @@ export function AccountsPage() {
       statusFilter,
       planFilter,
       quotaBandFilter,
+      fingerprintFilter,
       operationalFilter,
       accountSort,
       pageSize,
@@ -6499,6 +6509,7 @@ export function AccountsPage() {
       search,
       selectedRowKey,
       statusFilter,
+      fingerprintFilter,
     ]
   );
   const workspaceUrlStateRef = useRef(workspaceUrlState);
@@ -6758,6 +6769,7 @@ export function AccountsPage() {
       setStatusFilter(next.statusFilter);
       setPlanFilter(next.planFilter);
       setQuotaBandFilter(next.quotaBandFilter);
+      setFingerprintFilter(next.fingerprintFilter);
       setOperationalFilter(next.operationalFilter);
       setAccountSort(next.accountSort);
       setPageSize(next.pageSize);
@@ -14236,12 +14248,14 @@ export function AccountsPage() {
       : planFilterValues.map((value) => getPlanOptionLabel(rows, value, t)).join(', ');
   const selectedQuotaFilterLabel =
     quotaBandFilter === 'all' ? t('accounts.quota_all') : t(`accounts.quota_${quotaBandFilter}`);
+  const selectedFingerprintFilterLabel = t(`accounts.fingerprint_filter_${fingerprintFilter}`);
   const selectedOperationalFilterLabel = t(`accounts.operational_${effectiveOperationalFilter}`);
   const activeMobileFilterCount = [
     statusFilter !== 'all',
     effectiveOperationalFilter !== 'all',
     planFilterValues.length > 0,
     quotaBandFilter !== 'all',
+    fingerprintFilter !== 'all',
     accountSort.key !== 'default',
   ].filter(Boolean).length;
   const mobileFilterSummary =
@@ -14252,6 +14266,7 @@ export function AccountsPage() {
           effectiveOperationalFilter !== 'all' ? selectedOperationalFilterLabel : null,
           planFilterValues.length > 0 ? selectedPlanFilterLabel : null,
           quotaBandFilter !== 'all' ? selectedQuotaFilterLabel : null,
+          fingerprintFilter !== 'all' ? selectedFingerprintFilterLabel : null,
           accountSort.key !== 'default' ? selectedAccountSortLabel : null,
         ]
           .filter(Boolean)
@@ -14266,6 +14281,7 @@ export function AccountsPage() {
     setOperationalFilter('all');
     setPlanFilter([]);
     setQuotaBandFilter('all');
+    setFingerprintFilter('all');
     setAccountSort({ key: 'default', direction: 'desc' });
     setPage(1);
   };
@@ -14402,6 +14418,27 @@ export function AccountsPage() {
           ]}
           onChange={(value) => setOperationalFilter(value as AccountOperationalFilter)}
           ariaLabel={t('accounts.operational_filter')}
+          triggerClassName={styles.toolbarSelectTrigger}
+        />
+      </div>
+      <div className={styles.filterField}>
+        <Select
+          value={fingerprintFilter}
+          options={[
+            { value: 'all', label: t('accounts.fingerprint_filter_all') },
+            { value: 'ready', label: t('accounts.fingerprint_filter_ready') },
+            { value: 'partial', label: t('accounts.fingerprint_filter_partial') },
+            { value: 'missing', label: t('accounts.fingerprint_filter_missing') },
+            { value: 'unclassified', label: t('accounts.fingerprint_filter_unclassified') },
+            { value: 'waiting', label: t('accounts.fingerprint_filter_waiting') },
+            { value: 'blocked', label: t('accounts.fingerprint_filter_blocked') },
+            { value: 'unknown', label: t('accounts.fingerprint_filter_unknown') },
+            { value: 'stale', label: t('accounts.fingerprint_filter_stale') },
+            { value: 'unsupported', label: t('accounts.fingerprint_filter_unsupported') },
+            { value: 'disabled', label: t('accounts.fingerprint_filter_disabled') },
+          ]}
+          onChange={(value) => setFingerprintFilter(value as AccountFingerprintFilter)}
+          ariaLabel={t('accounts.fingerprint_filter_label')}
           triggerClassName={styles.toolbarSelectTrigger}
         />
       </div>
@@ -16141,6 +16178,16 @@ export function AccountsPage() {
                   )}
                 </div>
 
+                                    <div className={styles.accountCardFingerprint}>
+                    <AccountFingerprintStatus
+                      variant="card"
+                      summary={row.fingerprint}
+                      provider={row.provider}
+                      interactive={!isSelectionMode}
+                      onOpen={() => void openAccountDetail(row, 'overview')}
+                    />
+                  </div>
+
                   {renderAccountHistory(row, ctx, true)}
 
                   <div
@@ -16399,6 +16446,7 @@ export function AccountsPage() {
                 <span>{t('accounts.list_header_credential')}</span>
                 <span>{t('accounts.list_header_plan')}</span>
                 <span>{t('accounts.list_header_availability')}</span>
+                <span>{t('accounts.list_header_fingerprint')}</span>
                 <span>{t('accounts.list_header_recent_requests')}</span>
                 <span>{t('accounts.list_header_historical_usage')}</span>
                 <span>{t('accounts.list_header_quota')}</span>
@@ -16583,6 +16631,15 @@ export function AccountsPage() {
                         </button>
                       )}
                     </div>
+                  </div>
+
+                  <div className={styles.accountCardFingerprint}>
+                    <AccountFingerprintStatus
+                      summary={row.fingerprint}
+                      provider={row.provider}
+                      interactive={!isSelectionMode}
+                      onOpen={() => void openAccountDetail(row, 'overview')}
+                    />
                   </div>
 
                   <div className={styles.accountCardLatestRequest}>
@@ -17205,6 +17262,7 @@ export function AccountsPage() {
       return (
         <AccountOverviewTab
           detailView={detailView}
+          fingerprint={selectedRow.fingerprint}
           getHealthStatusClass={getHealthStatusClass}
           onSelectTab={(tab) => void openAccountDetail(selectedRow, tab)}
         />
