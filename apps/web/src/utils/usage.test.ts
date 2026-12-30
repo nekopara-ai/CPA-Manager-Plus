@@ -21,6 +21,7 @@ import {
   loadModelPriceFallback,
   loadModelPrices,
   resetModelPriceFallbacks,
+  resolveBillingServiceTier,
   saveModelPriceFallback,
   normalizeAnalyticsModel,
   normalizeCacheAccounting,
@@ -1149,6 +1150,165 @@ describe('calculateCost model price preference', () => {
     );
 
     expect(cost).toBeCloseTo(2.3);
+  });
+
+  it('preserves CPA effective service tier in normalized detail variants', () => {
+    const usageData = {
+      apis: {
+        'POST /v1/responses': {
+          models: {
+            'gpt-5.4': {
+              details: [
+                {
+                  timestamp: '2026-07-20T00:00:00Z',
+                  source: 'codex-account',
+                  auth_index: 'auth-1',
+                  executor_type: 'codex',
+                  service_tier: 'auto',
+                  effective_service_tier: 'priority',
+                  response_service_tier: 'default',
+                  tokens: { input_tokens: 100_000 },
+                  failed: false,
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    for (const detail of [
+      collectUsageDetails(usageData)[0],
+      collectUsageDetailsWithEndpoint(usageData)[0],
+    ]) {
+      expect(detail.effective_service_tier).toBe('priority');
+      expect(
+        calculateCost(detail, {
+          'gpt-5.4': { prompt: 2.5, completion: 5, cache: 1 },
+        })
+      ).toBeCloseTo(0.5);
+    }
+  });
+
+  it('uses CPAMP canonical service tier before the original Codex request tier', () => {
+    const cost = calculateCost(
+      {
+        tokens: { input_tokens: 100_000 },
+        __modelName: 'gpt-5.4',
+        executor_type: 'codex',
+        service_tier: 'priority',
+        request_service_tier: 'auto',
+        response_service_tier: 'default',
+      },
+      { 'gpt-5.4': { prompt: 2.5, completion: 5, cache: 1 } }
+    );
+    expect(cost).toBeCloseTo(0.5);
+  });
+
+  it('uses CPA translated effective tier before legacy Codex tier fields', () => {
+    const cost = calculateCost(
+      {
+        tokens: { input_tokens: 100_000 },
+        __modelName: 'gpt-5.4',
+        executor_type: 'codex',
+        service_tier: 'auto',
+        request_service_tier: 'auto',
+        effective_service_tier: 'priority',
+        response_service_tier: 'default',
+      },
+      { 'gpt-5.4': { prompt: 2.5, completion: 5, cache: 1 } }
+    );
+    expect(cost).toBeCloseTo(0.5);
+  });
+
+  it('uses CPA auto after filtering priority without a Fast price surcharge', () => {
+    const detail = {
+      tokens: { input_tokens: 100_000 },
+      __modelName: 'gpt-5.6-sol',
+      provider: 'codex',
+      service_tier: 'priority',
+      request_service_tier: 'priority',
+      effective_service_tier: 'auto',
+      response_service_tier: 'default',
+    };
+    const prices = {
+      'gpt-5.6-sol': {
+        prompt: 1,
+        completion: 2,
+        cache: 0.5,
+        serviceTiers: [
+          {
+            mode: 'fast',
+            serviceTier: 'priority',
+            prompt: 3,
+            completion: 6,
+            cache: 1,
+            promptConfigured: true,
+            completionConfigured: true,
+          },
+        ],
+      },
+    };
+    expect(resolveBillingServiceTier(detail)).toBe('auto');
+    expect(calculateCost(detail, prices)).toBeCloseTo(0.1);
+    expect(calculateCost({ ...detail, effective_service_tier: 'priority' }, prices)).toBeCloseTo(
+      0.3
+    );
+    expect(calculateCost({ ...detail, effective_service_tier: undefined }, prices)).toBeCloseTo(
+      0.3
+    );
+  });
+
+  it('treats a reported blank CPA effective tier as default, not the request tier', () => {
+    const modelPrices = {
+      'gpt-5.6': {
+        prompt: 1,
+        completion: 2,
+        cache: 0.5,
+        serviceTiers: [
+          {
+            mode: 'fast',
+            serviceTier: 'priority',
+            prompt: 2,
+            completion: 4,
+            cache: 1,
+            promptConfigured: true,
+            completionConfigured: true,
+          },
+        ],
+      },
+    };
+    const detail = {
+      tokens: { input_tokens: 100_000 },
+      __modelName: 'gpt-5.6',
+      executor_type: 'codex',
+      service_tier: 'auto',
+      request_service_tier: 'auto',
+      effective_service_tier: '',
+      response_service_tier: 'default',
+    };
+
+    expect(resolveBillingServiceTier(detail)).toBe('default');
+    expect(calculateCost(detail, modelPrices)).toBeCloseTo(0.1);
+
+    const detailCamelCase = {
+      ...detail,
+      effective_service_tier: undefined,
+      effectiveServiceTier: '  ',
+    };
+    expect(resolveBillingServiceTier(detailCamelCase)).toBe('default');
+    expect(calculateCost(detailCamelCase, modelPrices)).toBeCloseTo(0.1);
+  });
+
+  it('keeps the client request tier when CPA never reports an effective tier', () => {
+    expect(
+      resolveBillingServiceTier({
+        executor_type: 'codex',
+        service_tier: 'priority',
+        request_service_tier: 'priority',
+        response_service_tier: 'default',
+      })
+    ).toBe('priority');
   });
 
   it('applies gpt-5.4 priority service tier multiplier', () => {

@@ -11003,7 +11003,7 @@ describe('AccountsPage replacement flows', () => {
     expect(findHostButtonByText(renderer, 'accounts.view_mode_grid')).toBeDefined();
   });
 
-  it('renders the seven localized credential list headers', async () => {
+  it('renders the localized credential list headers including fingerprint', async () => {
     const renderer = await renderAccountsPage();
     const header = renderer.root.findByProps({ 'data-account-list-header': 'true' });
 
@@ -11011,6 +11011,7 @@ describe('AccountsPage replacement flows', () => {
       'accounts.list_header_credential',
       'accounts.list_header_plan',
       'accounts.list_header_availability',
+      'accounts.list_header_fingerprint',
       'accounts.list_header_recent_requests',
       'accounts.list_header_historical_usage',
       'accounts.list_header_quota',
@@ -11586,6 +11587,7 @@ describe('AccountsPage replacement flows', () => {
       'recent-status',
       'capacity',
       'credential',
+      'fingerprint',
       'activity',
     ]);
     expect(renderer.root.findAllByProps({ 'data-overview-section': 'recent-status' })).toHaveLength(
