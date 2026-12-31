@@ -496,6 +496,16 @@ func TestAnalyticsTelemetryRetentionCoverageHonesty(t *testing.T) {
 	}
 }
 
+func TestAnalyticsTelemetryHonorsCallerCancellation(t *testing.T) {
+	svc := New(newMonitoringTestStore(t), false)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := svc.AnalyticsTelemetry(ctx, AnalyticsTelemetryRequest{FromMS: 1, ToMS: 2})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("AnalyticsTelemetry with canceled context: got %v, want context.Canceled", err)
+	}
+}
+
 func TestAnalyticsTelemetry100kRowsScaleAndBounds(t *testing.T) {
 	ctx := context.Background()
 	db := newMonitoringTestStore(t)
@@ -586,11 +596,19 @@ func TestAnalyticsTelemetry100kRowsScaleAndBounds(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()
-	resp, err := svc.AnalyticsTelemetry(ctx, AnalyticsTelemetryRequest{
+	req := AnalyticsTelemetryRequest{
 		FromMS:    fromMS,
 		ToMS:      toMS,
 		Dimension: TelemetryDimensionModel,
-	})
+	}
+	var resp *AnalyticsTelemetryResponse
+	if raceDetectorEnabled {
+		// Race instrumentation also covers the pure-Go SQLite scan. Keep the
+		// full fixture and assertions, with extra time only for this query.
+		resp, err = svc.analyticsTelemetry(ctx, req, 2*time.Minute)
+	} else {
+		resp, err = svc.AnalyticsTelemetry(ctx, req)
+	}
 	elapsed := time.Since(start)
 	runtime.ReadMemStats(&after)
 	if err != nil {
