@@ -859,18 +859,11 @@ func TestStartupWorkerModeProbeTimeoutAndTransientCorruptReadDoNotLatch404(t *te
 			t.Fatal(err)
 		}
 		origOpener := workerProbeOpenSnapshot
-		var (
-			stallSnapshot atomic.Bool
-			timedOutCalls atomic.Int32
-		)
-		stallSnapshot.Store(true)
+		var timedOutCalls atomic.Int32
 		workerProbeOpenSnapshot = func(ctx context.Context, path, scratch string) (*upgradeservice.Snapshot, error) {
-			if stallSnapshot.Load() {
-				timedOutCalls.Add(1)
-				<-ctx.Done()
-				return nil, ctx.Err()
-			}
-			return origOpener(ctx, path, scratch)
+			timedOutCalls.Add(1)
+			<-ctx.Done()
+			return nil, ctx.Err()
 		}
 		t.Cleanup(func() {
 			workerProbeOpenSnapshot = origOpener
@@ -901,9 +894,15 @@ func TestStartupWorkerModeProbeTimeoutAndTransientCorruptReadDoNotLatch404(t *te
 			t.Fatalf("discovery after snapshot probe timeout = %d (%s), want 503 observation_unavailable without second probe", discRes.StatusCode, string(discBody))
 		}
 
-		// Once the snapshot timeout clears, the gate resolves cleanly to 200 unsupported_upgrade (never latched 404).
-		stallSnapshot.Store(false)
-		recRes, err := srv.Client().Get(srv.URL + bootstrap.FixedBootstrapDiscoveryPath)
+		// The 80 ms deadline is only for the injected stall. Drain the first
+		// request before restoring the probe budget, then reuse the same
+		// admission gate so a latched 404 would still fail the recovery.
+		srv.Close()
+		workerUpgradeProbeBudget = origBudget
+		workerProbeOpenSnapshot = origOpener
+		recovery := httptest.NewServer(h)
+		defer recovery.Close()
+		recRes, err := recovery.Client().Get(recovery.URL + bootstrap.FixedBootstrapDiscoveryPath)
 		if err != nil {
 			t.Fatal(err)
 		}
