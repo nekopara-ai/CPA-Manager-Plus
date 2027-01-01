@@ -1141,13 +1141,20 @@ func TestLargeHistoryDBPreservesListenerFirstStartup(t *testing.T) {
 	elapsed := time.Since(start)
 
 	// Migration must be near-instant and not scan usage_events synchronously
-	if elapsed > 5*time.Second {
+	limit := 5 * time.Second
+	if raceDetectorEnabled {
+		// Race instrumentation also runs inside the pure Go SQLite driver.
+		limit *= 2
+	}
+	if elapsed > limit {
 		t.Fatalf("Migrate took too long (%v), likely performing synchronous table scan", elapsed)
 	}
 
 	// Verify projection table is created empty
 	var projCount int
-	_ = db.QueryRow(`SELECT count(*) FROM gateway_usage_identity_projection_v1`).Scan(&projCount)
+	if err := db.QueryRow(`SELECT count(*) FROM gateway_usage_identity_projection_v1`).Scan(&projCount); err != nil {
+		t.Fatal(err)
+	}
 	if projCount != 0 {
 		t.Fatalf("expected projection table to be empty at startup, got %d rows", projCount)
 	}

@@ -604,8 +604,10 @@ func TestHeartbeatTimestampIsTakenAfterSQLiteWriterWait(t *testing.T) {
 	if heartbeatAt := time.UnixMilli(lease.HeartbeatAtMS); heartbeatAt.Before(releasedAt.Add(-200 * time.Millisecond)) {
 		t.Fatalf("heartbeat timestamp = %s, want timestamp after writer wait near %s", heartbeatAt, releasedAt)
 	}
-	if remaining := time.Until(time.UnixMilli(lease.LeaseExpiresAtMS)); remaining < leaseDuration-300*time.Millisecond {
-		t.Fatalf("renewed lease remaining = %s, want nearly %s", remaining, leaseDuration)
+	// Measure the renewal at the persisted heartbeat, independent of how long
+	// the test goroutine took to resume and read the row after commit.
+	if granted := time.Duration(lease.LeaseExpiresAtMS-lease.HeartbeatAtMS) * time.Millisecond; granted != leaseDuration {
+		t.Fatalf("renewed lease duration = %s, want %s", granted, leaseDuration)
 	}
 }
 
