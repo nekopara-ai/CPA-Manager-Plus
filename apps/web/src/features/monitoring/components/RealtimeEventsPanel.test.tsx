@@ -1062,7 +1062,7 @@ describe('RealtimeEventsPanel', () => {
     expect(markup).toContain('Masked key: …i671');
   });
 
-  it('renders compact read-only Claude header quota diagnostics on successful and failed Claude events', () => {
+  it('keeps Claude header quota diagnostics out of the status cell and inside failed request tooltips only', () => {
     const claudeMetadata = {
       claude_quota: {
         five_hour: {
@@ -1076,6 +1076,8 @@ describe('RealtimeEventsPanel', () => {
           status: 'allowed_warning',
         },
         representative_claim: 'five_hour',
+        overage_status: 'rejected',
+        overage_disabled_reason: 'org_level_disabled',
       },
     };
 
@@ -1086,9 +1088,12 @@ describe('RealtimeEventsPanel', () => {
         responseMetadata: claudeMetadata,
       })
     );
-    expect(okMarkup).toContain('data-claude-quota-diagnostics="true"');
-    expect(okMarkup).toContain('>5h 28% (allowed)');
-    expect(okMarkup).toContain('7d 32% (allowed_warning)');
+    expect(okMarkup).toContain('Success');
+    expect(okMarkup).not.toContain('data-claude-quota-diagnostics');
+    expect(okMarkup).not.toContain('5h 28%');
+    expect(okMarkup).not.toContain('7d 32%');
+    expect(okMarkup).not.toContain('org_level_disabled');
+    expect(okMarkup).not.toContain(styles.realtimeFailureTooltip);
 
     const failedMarkup = renderPanel(
       baseRow({
@@ -1098,8 +1103,15 @@ describe('RealtimeEventsPanel', () => {
         responseMetadata: claudeMetadata,
       })
     );
-    expect(failedMarkup).toContain('data-claude-quota-diagnostics="true"');
-    expect(failedMarkup).toContain('>5h 28% (allowed)');
+    expect(failedMarkup).not.toContain('data-claude-quota-diagnostics');
+    expect(failedMarkup).not.toContain('>5h 28% (allowed)');
+    expect(failedMarkup).toContain(styles.realtimeFailureTooltip);
+    expect(failedMarkup).toContain('HTTP 429');
+    expect(failedMarkup).toContain(
+      `<span class="${styles.realtimeFailureTooltipBody}">Header Quota: 5h 28% (allowed)`
+    );
+    expect(failedMarkup).toContain('7d 32% (allowed_warning)');
     expect(failedMarkup).toContain('Claim: five_hour');
+    expect(failedMarkup).toContain('Overage: rejected (org_level_disabled)');
   });
 });
