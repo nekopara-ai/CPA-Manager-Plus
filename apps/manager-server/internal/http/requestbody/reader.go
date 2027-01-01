@@ -499,8 +499,6 @@ func (r *Reader) Close() error {
 	if r == nil {
 		return nil
 	}
-	closingConn, exactConnCloseBefore := r.responseClosing()
-
 	r.mu.Lock()
 	if r.closed {
 		done := r.closeDone
@@ -511,6 +509,9 @@ func (r *Reader) Close() error {
 		r.mu.Unlock()
 		return err
 	}
+	// Only the first closer may consult the response writer. Even Header()
+	// mutates net/http state and must not race the drain's final header check.
+	closingConn, exactConnCloseBefore := r.responseClosing()
 	r.closed = true
 	done := make(chan struct{})
 	r.closeDone = done

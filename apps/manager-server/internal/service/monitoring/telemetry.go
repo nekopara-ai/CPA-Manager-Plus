@@ -233,11 +233,15 @@ type telemetrySubPairAcc struct {
 }
 
 func (s *Service) AnalyticsTelemetry(ctx context.Context, req AnalyticsTelemetryRequest) (*AnalyticsTelemetryResponse, error) {
+	return s.analyticsTelemetry(ctx, req, defaultAnalyticsQueryTimeout)
+}
+
+func (s *Service) analyticsTelemetry(ctx context.Context, req AnalyticsTelemetryRequest, timeout time.Duration) (*AnalyticsTelemetryResponse, error) {
 	if req.FromMS <= 0 || req.ToMS <= 0 || req.FromMS >= req.ToMS {
 		return nil, errors.New("from_ms and to_ms are required and from_ms must be less than to_ms")
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, defaultAnalyticsQueryTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	tzName, loc := resolveCubeLocation(req.Timezone)

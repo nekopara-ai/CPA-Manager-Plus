@@ -86,13 +86,33 @@ func TestStatusTimeoutDefaultsToCredentialVerifyMaxBudget(t *testing.T) {
 	}
 }
 
+func isolatePreservedStatusCache(t *testing.T) {
+	t.Helper()
+	prevCache, prevOpener := defaultPreservedStatusCache, openPreservedStatusSnapshot
+	cache := newPreservedStatusSnapshotCache()
+	defaultPreservedStatusCache = cache
+	t.Cleanup(func() {
+		// A request can time out before its detached snapshot finishes. Wait
+		// for pending reads before restoring the opener or closing the fixture.
+		cache.mu.Lock()
+		pending := make([]<-chan struct{}, 0, len(cache.flights))
+		for _, flight := range cache.flights {
+			pending = append(pending, flight.done)
+		}
+		cache.mu.Unlock()
+		for _, done := range pending {
+			<-done
+		}
+		openPreservedStatusSnapshot = prevOpener
+		defaultPreservedStatusCache = prevCache
+	})
+}
+
 func TestPreservedStatusWALSnapshotCacheReuseSingleFlightAndInvalidation(t *testing.T) {
 	sourceRoot := legacySourceDir(t)
 	targetDir, dbPath, writerDB := newPreservedWALTargetStore(t)
 
-	prevCache := defaultPreservedStatusCache
-	defaultPreservedStatusCache = newPreservedStatusSnapshotCache()
-	t.Cleanup(func() { defaultPreservedStatusCache = prevCache })
+	isolatePreservedStatusCache(t)
 
 	var (
 		snapshotOpens atomic.Int32
@@ -136,7 +156,6 @@ func TestPreservedStatusWALSnapshotCacheReuseSingleFlightAndInvalidation(t *test
 		}
 		return prevOpener(ctx, path, scratch)
 	}
-	t.Cleanup(func() { openPreservedStatusSnapshot = prevOpener })
 
 	execRunning := atomic.Bool{}
 	handler := &Handler{
@@ -302,9 +321,7 @@ func TestStatusSharesSingleBudgetAcrossAuthenticateAndSnapshotRead(t *testing.T)
 	sourceRoot := legacySourceDir(t)
 	_, dbPath, writerDB := newPreservedWALTargetStore(t)
 
-	prevCache := defaultPreservedStatusCache
-	defaultPreservedStatusCache = newPreservedStatusSnapshotCache()
-	t.Cleanup(func() { defaultPreservedStatusCache = prevCache })
+	isolatePreservedStatusCache(t)
 
 	var snapshotDelay atomic.Int64
 	prevOpener := openPreservedStatusSnapshot
@@ -320,7 +337,6 @@ func TestStatusSharesSingleBudgetAcrossAuthenticateAndSnapshotRead(t *testing.T)
 		}
 		return prevOpener(ctx, path, scratch)
 	}
-	t.Cleanup(func() { openPreservedStatusSnapshot = prevOpener })
 
 	var authDelay atomic.Int64
 	handler := &Handler{

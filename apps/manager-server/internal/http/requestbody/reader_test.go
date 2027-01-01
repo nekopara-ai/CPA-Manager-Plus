@@ -1420,3 +1420,29 @@ func TestWrapUnknownLengthSmallBodyCloseClearsTemporaryDrainDeadline(t *testing.
 		t.Fatalf("final deadline = %v, want zero time.Time{} after draining unknown-length body to EOF", deadlines[1])
 	}
 }
+
+type closeHeaderCounter struct {
+	*httptest.ResponseRecorder
+	calls atomic.Int32
+}
+
+func (w *closeHeaderCounter) Header() http.Header {
+	w.calls.Add(1)
+	return w.ResponseRecorder.Header()
+}
+
+func TestRepeatedCloseDoesNotTouchResponseWriter(t *testing.T) {
+	w := &closeHeaderCounter{ResponseRecorder: httptest.NewRecorder()}
+	body, stop := Wrap(context.Background(), io.NopCloser(strings.NewReader("body")), w, 0)
+	defer stop()
+	if err := body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := w.calls.Load()
+	if err := body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.calls.Load(); got != before {
+		t.Fatalf("second close accessed the response writer %d times", got-before)
+	}
+}

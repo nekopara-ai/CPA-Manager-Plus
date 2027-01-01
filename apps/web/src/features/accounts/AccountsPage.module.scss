@@ -646,9 +646,9 @@
 }
 
 .fingerprintStatus {
-  --fingerprint-color: var(--accounts-muted);
-  --fingerprint-background: color-mix(in srgb, var(--accounts-muted) 7%, transparent);
-  --fingerprint-border: color-mix(in srgb, var(--accounts-muted) 24%, var(--accounts-border));
+  --fingerprint-color: var(--text-secondary);
+  --fingerprint-background: color-mix(in srgb, var(--text-secondary) 7%, transparent);
+  --fingerprint-border: color-mix(in srgb, var(--text-secondary) 24%, var(--border-color));
 
   display: inline-flex;
   flex-direction: column;
@@ -659,7 +659,7 @@
   max-width: 100%;
   padding: 7px 9px;
   border: 1px solid var(--fingerprint-border);
-  border-radius: 9px;
+  border-radius: var(--app-radius-sm);
   background: var(--fingerprint-background);
   color: var(--fingerprint-color);
   font: inherit;
@@ -671,8 +671,8 @@
     cursor: pointer;
 
     &:hover {
-      border-color: color-mix(in srgb, var(--fingerprint-color) 45%, var(--accounts-border));
-      background: color-mix(in srgb, var(--fingerprint-color) 12%, var(--accounts-surface));
+      border-color: color-mix(in srgb, var(--fingerprint-color) 45%, var(--border-color));
+      background: color-mix(in srgb, var(--fingerprint-color) 12%, var(--bg-primary));
     }
 
     &:focus-visible {
@@ -684,9 +684,9 @@
   small {
     max-width: 100%;
     overflow: hidden;
-    color: color-mix(in srgb, var(--fingerprint-color) 76%, var(--accounts-muted));
+    color: color-mix(in srgb, var(--fingerprint-color) 76%, var(--text-secondary));
     font-size: 10.5px;
-    font-weight: 650;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -702,7 +702,7 @@
     min-width: 0;
     overflow: hidden;
     font-size: 11.5px;
-    font-weight: 800;
+    font-weight: 700;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -712,7 +712,7 @@
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
-  border-radius: 999px;
+  border-radius: var(--app-radius-pill);
   background: currentColor;
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 12%, transparent);
 }
@@ -732,29 +732,29 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accounts-muted);
+  color: var(--text-secondary);
 }
 
 .fingerprintToneHealthy {
-  --fingerprint-color: var(--accounts-success);
-  --fingerprint-background: color-mix(in srgb, var(--accounts-success) 8%, var(--accounts-surface));
-  --fingerprint-border: color-mix(in srgb, var(--accounts-success) 27%, var(--accounts-border));
+  --fingerprint-color: var(--success-color);
+  --fingerprint-background: color-mix(in srgb, var(--success-color) 8%, var(--bg-primary));
+  --fingerprint-border: color-mix(in srgb, var(--success-color) 27%, var(--border-color));
 }
 
 .fingerprintToneWarning {
-  --fingerprint-color: var(--accounts-warning);
-  --fingerprint-background: color-mix(in srgb, var(--accounts-warning) 9%, var(--accounts-surface));
-  --fingerprint-border: color-mix(in srgb, var(--accounts-warning) 30%, var(--accounts-border));
+  --fingerprint-color: var(--warning-color);
+  --fingerprint-background: color-mix(in srgb, var(--warning-color) 9%, var(--bg-primary));
+  --fingerprint-border: color-mix(in srgb, var(--warning-color) 30%, var(--border-color));
 }
 
 .fingerprintToneDanger {
-  --fingerprint-color: var(--accounts-danger);
-  --fingerprint-background: color-mix(in srgb, var(--accounts-danger) 7%, var(--accounts-surface));
-  --fingerprint-border: color-mix(in srgb, var(--accounts-danger) 28%, var(--accounts-border));
+  --fingerprint-color: var(--error-color);
+  --fingerprint-background: color-mix(in srgb, var(--error-color) 7%, var(--bg-primary));
+  --fingerprint-border: color-mix(in srgb, var(--error-color) 28%, var(--border-color));
 }
 
 .fingerprintToneNeutral {
-  --fingerprint-color: var(--accounts-muted);
+  --fingerprint-color: var(--text-secondary);
 }
 
 .accountGridCardMetaRow {
@@ -3154,13 +3154,13 @@
     gap: 3px;
     min-width: 0;
     padding: 9px 10px;
-    border: 1px solid color-mix(in srgb, var(--accounts-border) 76%, transparent);
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--accounts-surface) 86%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border-color) 76%, transparent);
+    border-radius: var(--app-radius-sm);
+    background: color-mix(in srgb, var(--bg-primary) 86%, transparent);
   }
 
   dt {
-    color: var(--accounts-muted);
+    color: var(--text-secondary);
     font-size: 10px;
     font-weight: 700;
   }
@@ -3169,9 +3169,9 @@
     min-width: 0;
     margin: 0;
     overflow-wrap: anywhere;
-    color: var(--accounts-text);
+    color: var(--text-primary);
     font-size: 12px;
-    font-weight: 800;
+    font-weight: 700;
   }
 }
 
@@ -3184,9 +3184,9 @@
   display: grid;
   gap: 9px;
   padding: 11px;
-  border: 1px solid var(--accounts-border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accounts-muted-surface) 38%, var(--accounts-surface));
+  border: 1px solid var(--border-color);
+  border-radius: var(--app-radius-sm);
+  background: color-mix(in srgb, var(--surface-subtle) 38%, var(--bg-primary));
 }
 
 .overviewFingerprintModelHeader {
@@ -3199,7 +3199,7 @@
   strong {
     min-width: 0;
     overflow: hidden;
-    color: var(--accounts-text);
+    color: var(--text-primary);
     font-size: 13px;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3208,11 +3208,11 @@
   span {
     flex: 0 0 auto;
     padding: 3px 7px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accounts-primary) 9%, transparent);
-    color: var(--accounts-primary);
+    border-radius: var(--app-radius-pill);
+    background: color-mix(in srgb, var(--primary-color) 9%, transparent);
+    color: var(--primary-text);
     font-size: 10.5px;
-    font-weight: 800;
+    font-weight: 700;
   }
 }
 
@@ -3226,17 +3226,17 @@
   flex-direction: column;
   gap: 12px;
   padding: 15px;
-  background: color-mix(in srgb, var(--accounts-muted-surface) 44%, var(--accounts-surface));
+  background: color-mix(in srgb, var(--surface-subtle) 44%, var(--bg-primary));
 }
 
 .overviewActivityCard {
-  --usage-surface: var(--accounts-surface);
-  --usage-border: var(--accounts-border);
-  --usage-strong-border: var(--accounts-strong-border);
-  --usage-text: var(--accounts-text);
-  --usage-muted: var(--accounts-muted);
-  --usage-primary: var(--accounts-primary);
-  background: color-mix(in srgb, var(--accounts-primary) 3%, var(--accounts-surface));
+  --usage-surface: var(--bg-primary);
+  --usage-border: var(--border-color);
+  --usage-strong-border: var(--border-primary);
+  --usage-text: var(--text-primary);
+  --usage-muted: var(--text-secondary);
+  --usage-primary: var(--primary-text);
+  background: color-mix(in srgb, var(--primary-color) 3%, var(--bg-primary));
 }
 
 .overviewCardHeader {
@@ -3258,7 +3258,7 @@
   h3 {
     min-width: 0;
     margin: 0;
-    color: var(--accounts-text);
+    color: var(--text-primary);
     font-size: 14px;
     line-height: 1.35;
   }

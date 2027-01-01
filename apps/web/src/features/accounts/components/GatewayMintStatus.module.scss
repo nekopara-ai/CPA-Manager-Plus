@@ -4,7 +4,7 @@
   gap: 4px;
   padding: 8px 10px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: var(--app-radius-sm);
   color: var(--text-secondary);
   background: transparent;
   text-align: left;
@@ -24,10 +24,10 @@ button.badge {
 }
 .ready,
 .readyText {
-  color: var(--success-color, #16855d);
+  color: var(--success-color);
 }
 .partial {
-  color: var(--warning-color, #b5791d);
+  color: var(--warning-color);
 }
 .detail {
   min-width: 0;
@@ -51,7 +51,7 @@ button.badge {
 .transport {
   min-width: 0;
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--app-radius-md);
   padding: 14px;
 }
 .transport header {

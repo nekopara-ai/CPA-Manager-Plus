@@ -1761,14 +1761,18 @@ func TestImportSessionInFlightChunkRemainsVisibleAcrossTTLDuringTrialHoldWithout
 		chunkDone <- writeErr
 	}()
 
-	// Send 4 bytes so WriteChunk enters reading body after setting chunkInProgress=true and unlocking m.mu.
-	go func() {
-		_, _ = pw.Write([]byte("{\"a\""))
-	}()
+	defer pr.Close()
+	defer pw.Close()
 	select {
 	case <-chunkStarted:
 	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for WriteChunk to begin reading body")
+	}
+
+	// Wait until the reader consumes the first half. A separate sender could
+	// otherwise race the final write and pipe close.
+	if _, err := pw.Write([]byte("{\"a\"")); err != nil {
+		t.Fatal(err)
 	}
 
 	// Engage TrialHold and advance clock past TTL while chunkInProgress is still true!
